@@ -57,6 +57,10 @@ const toLine = (label: string, s: RateSummary, note: string | null = null): Line
 });
 
 type SortKey = "yuzde" | "saat" | "mac";
+// "Tümü" görünümünde her trendden ilk bu kadar maç; trend seçilince hepsi. Bütün maçlar birlikte
+// sayfayı 10 MB'a, binlerce logoya çıkarıyordu (telefonda çok yavaş).
+const GROUP_PREVIEW = 8;
+
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "yuzde", label: "Yüzde" },
   { key: "saat", label: "Saat" },
@@ -290,9 +294,14 @@ export default async function RecommendationsPage({
             </span>
           </CardHeader>
           <CardContent>
-            {g.picks.map((p, i) => (
+            {(selected ? g.picks : g.picks.slice(0, GROUP_PREVIEW)).map((p, i) => (
               <PickRow key={`${p.matchId}-${p.code}-${i}`} pick={p} />
             ))}
+            {!selected && g.picks.length > GROUP_PREVIEW && (
+              <Link href={filterLink(g.trend.code)} className="pop mt-2 inline-flex rounded-full bg-white px-4 py-1.5 font-bold">
+                {g.picks.length} maçın hepsini gör →
+              </Link>
+            )}
           </CardContent>
         </Card>
       ))}

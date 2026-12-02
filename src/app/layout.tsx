@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { SiteFooter } from "@/components/site-footer";
-import { Ticker, TickerFallback } from "@/components/ticker";
+import { DeferredTicker } from "@/components/deferred-ticker";
+import { TICKER_FALLBACK } from "@/lib/ticker";
 // Font (Outfit) projenin içinden (npm paketi): build sırasında Google Fonts'a bağlanmaya gerek kalmaz
 import "@fontsource-variable/outfit";
 import "@fontsource/anton";
@@ -19,13 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="tr" className="h-full antialiased">
       <body className="flex min-h-full flex-col font-sans">
         <Suspense fallback={null}>
-          <AppHeader
-            ticker={
-              <Suspense fallback={<TickerFallback />}>
-                <Ticker />
-              </Suspense>
-            }
-          />
+          <AppHeader ticker={<DeferredTicker fallback={TICKER_FALLBACK} />} />
         </Suspense>
         <div className="flex-1">{children}</div>
         <SiteFooter />

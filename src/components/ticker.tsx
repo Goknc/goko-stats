@@ -1,8 +1,10 @@
-// Kayan şerit: bugünün öne çıkan maçları ve güncel sezonun kralları. Sunucu bileşeni; içerik lib/ticker'dan.
+// Kayan şerit: bugünün öne çıkan maçları ve güncel sezonun kralları. Görünüm burada, içerik lib/ticker'dan.
+// Şerit acele değil: sayfa önce sabit içerikle açılır, tarayıcı boşa çıkınca gerçek içerik /api/ticker'dan gelir
+// (bkz. DeferredTicker); böylece sayfanın kendi sorgularıyla yarışmaz.
 // Kesintisiz döngü: aynı grup iki kez art arda basılır ve şerit tam bir grup boyu kayar. Grup ekrandan dar kalmasın diye
 // öğeler yeterli sayıya ulaşana kadar tekrarlanır. Üstüne gelince durur.
 import Link from "next/link";
-import { tickerItems, TICKER_FALLBACK, type TickerItem } from "@/lib/ticker";
+import type { TickerItem } from "@/lib/ticker";
 
 const MIN_ITEMS = 18; // bir grubun en geniş ekranı da doldurması için
 const SECONDS_PER_ITEM = 4.5;
@@ -35,12 +37,4 @@ export function TickerStrip({ items }: { items: TickerItem[] }) {
       </div>
     </div>
   );
-}
-
-export async function Ticker() {
-  return <TickerStrip items={await tickerItems()} />;
-}
-
-export function TickerFallback() {
-  return <TickerStrip items={TICKER_FALLBACK} />;
 }

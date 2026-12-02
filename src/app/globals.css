@@ -552,3 +552,15 @@
     animation: none;
   }
 }
+
+/* Yükleme ekranı: logodaki sütunlar sırayla zıplar */
+@keyframes loading-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  45% { transform: scaleY(1); }
+}
+.loading-bar {
+  animation: loading-bar 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar { animation: none; }
+}

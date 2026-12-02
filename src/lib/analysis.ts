@@ -3,7 +3,7 @@
 // Veritabanından okur, hesaplamayı motora (src/lib/engine) bırakır.
 import { prisma } from "./prisma";
 import { availabilityLabel, injuryName } from "./engine/player-bio";
-import { cached } from "./ttl-cache";
+import { sharedCached } from "./shared-cache";
 import { DEFAULT_SAMPLE, type SampleSettings } from "./app-settings";
 import { trendsForLeague } from "./trend-config";
 import {
@@ -291,7 +291,7 @@ export interface AnalysisOptions {
 
 export function analyzeMatch(matchId: number, options: AnalysisOptions = {}): Promise<MatchAnalysis | null> {
   const key = [matchId, options.maxMatches ?? "", options.teamMode ?? "", options.playerMode ?? "", options.threshold ?? ""].join(":");
-  return cached(`analysis:${key}`, ANALYSIS_TTL_MS, () => computeAnalysis(matchId, options));
+  return sharedCached(`analysis:${key}`, ANALYSIS_TTL_MS, () => computeAnalysis(matchId, options));
 }
 
 async function computeAnalysis(matchId: number, options: AnalysisOptions = {}): Promise<MatchAnalysis | null> {
