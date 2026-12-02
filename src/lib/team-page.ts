@@ -2,20 +2,40 @@
 // Takım sayfasının verisi: takımın son maçları (detay satırlarıyla), ligi ve oyuncu tablosu.
 // Hesaplar motorda (engine/team-metrics, engine/player-grid).
 import { prisma } from "./prisma";
-import { canonicalLeagueId } from "./engine/leagues";
+import { canonicalLeagueId, isNationalTeamLeague, NATIONAL_TEAM_LEAGUES, seasonStartDate } from "./engine/leagues";
 import type { TeamMatch, PeriodStat } from "./engine/team-metrics";
 import { playerGrid, PLAYER_GRID_STATS, type GridStat, type GridRow } from "./engine/player-grid";
 
-// Filtrelerden önce bakılan maç sayısı (son 20 + filtrelerle elenenler için pay)
-const HISTORY = 80;
+// Filtrelerden önce bakılan maç sayısı (son 40 / bu sezon + filtrelerle elenenler için pay)
+const HISTORY = 100;
 
 // Ligde verisi güvenilir olmayan oyuncu istatistikleri: Liga Portugal, Ligue 1, Eredivisie, MLS'te top kapma; Süper Lig'de sarı kart
 const PLAYER_STAT_EXCLUSIONS: Partial<Record<GridStat, number[]>> = { tackles: [2, 6, 10, 18], yellowCards: [11] };
 
 export type TeamPageMatch = TeamMatch & { hasPlayerData: boolean };
 
+export interface TeamInfo {
+  shortName: string | null;
+  country: string | null;
+  venueName: string | null;
+  venueCity: string | null;
+  venueCapacity: number | null;
+  venueBuiltYear: number | null;
+  managerName: string | null;
+}
+
+// Kadro özeti: oyuncu profillerinden (currentTeamId), haftalık güncellenir
+export interface SquadSummary {
+  players: number;
+  valueEur: number | null; // toplam piyasa değeri
+  avgAge: number | null;
+  foreigners: number | null; // uyruğu kulübün ülkesinden farklı olanlar (ülke biliniyorsa)
+}
+
 export interface TeamPageData {
   team: { id: number; name: string };
+  info: TeamInfo;
+  squad: SquadSummary;
   league: { id: number; name: string; playerStatsEnabled: boolean } | null;
   matches: TeamPageMatch[]; // bitmiş, en yeniden eskiye
   playerStats: { key: GridStat; label: string }[]; // bu ligde açık oyuncu istatistikleri
@@ -23,8 +43,16 @@ export interface TeamPageData {
 
 export async function loadTeamPage(teamId: number): Promise<TeamPageData | null> {
   if (!Number.isInteger(teamId)) return null;
-  const team = await prisma.team.findUnique({ where: { id: teamId }, select: { id: true, name: true } });
-  if (!team) return null;
+  const row = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: {
+      id: true, name: true, shortName: true, country: true, venueName: true, venueCity: true, venueCapacity: true,
+      venueBuiltYear: true, managerName: true,
+    },
+  });
+  if (!row) return null;
+  const { id, name, ...info } = row;
+  const team = { id, name };
 
   const rows = await prisma.match.findMany({
     where: { status: "finished", OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
@@ -32,10 +60,14 @@ export async function loadTeamPage(teamId: number): Promise<TeamPageData | null>
     take: HISTORY,
     include: {
       league: { select: { id: true, name: true, competitionType: true, playerStatsEnabled: true } },
+      season: { select: { isCurrent: true } },
       homeTeam: { select: { name: true } },
       awayTeam: { select: { name: true } },
       teamStats: {
-        select: { teamId: true, period: true, corners: true, yellowCards: true, redCards: true, shotsTotal: true, shotsOnTarget: true, fouls: true },
+        select: {
+          teamId: true, period: true, corners: true, yellowCards: true, redCards: true, shotsTotal: true, shotsOnTarget: true, fouls: true,
+          offsides: true, possession: true, xg: true, bigChances: true, saves: true, passes: true, tackles: true, throwIns: true, goalKicks: true,
+        },
       },
       // İkinci sarıdan atılanlar (kart sayımı için, bkz. engine/totals)
       playerStats: { where: { yellowCards: { gte: 2 }, redCards: { gt: 0 } }, select: { teamId: true } },
@@ -43,11 +75,16 @@ export async function loadTeamPage(teamId: number): Promise<TeamPageData | null>
     },
   });
 
+  // Güncel sezon: ligin BSD'deki şu anki sezonu; milli takım maçlarında yalnızca kulüp sezonunun başından beri
+  // (krallıkla aynı kural, bkz. engine/leagues currentSeasonSql)
+  const seasonStart = new Date(seasonStartDate());
   const matches: TeamPageMatch[] = rows.map((r) => ({
     id: r.id,
     eventDate: r.eventDate,
     competition: r.league.name,
     competitionType: r.league.competitionType,
+    leagueId: r.league.id,
+    currentSeason: !!r.season?.isCurrent && (!isNationalTeamLeague(r.league.id) || r.eventDate >= seasonStart),
     homeTeamId: r.homeTeamId,
     awayTeamId: r.awayTeamId,
     homeName: r.homeTeam.name,
@@ -79,7 +116,23 @@ export async function loadTeamPage(teamId: number): Promise<TeamPageData | null>
     }));
   }
 
-  return { team, league, matches, playerStats };
+  const squad = await squadSummary(teamId, info.country);
+  return { team, info, squad, league, matches, playerStats };
+}
+
+async function squadSummary(teamId: number, country: string | null): Promise<SquadSummary> {
+  const [r] = await prisma.$queryRaw<{ players: number; value: number | null; age: number | null; foreigners: number }[]>`
+    SELECT COUNT(*)::int AS players,
+           SUM("marketValueEur")::float8 AS value,
+           AVG(EXTRACT(EPOCH FROM age(now(), "dateOfBirth")) / 31557600)::float8 AS age,
+           COUNT(*) FILTER (WHERE nationality IS NOT NULL AND nationality <> ${country ?? ""})::int AS foreigners
+    FROM players WHERE "currentTeamId" = ${teamId}`;
+  return {
+    players: r?.players ?? 0,
+    valueEur: r?.value ?? null,
+    avgAge: r?.age ?? null,
+    foreigners: country ? (r?.foreigners ?? 0) : null,
+  };
 }
 
 // Seçilen maçlarda takımın oyuncuları ve seçilen istatistik
@@ -95,10 +148,11 @@ export async function loadPlayerGrid(teamId: number, matchIds: number[], stat: G
       select: { matchId: true, playerId: true, isStarter: true, player: { select: { name: true } } },
     }),
   ]);
-  // Takımdan ayrılanlar listelenmez: oyuncunun son maçı başka takımda ise (örn. transfer)
+  // Takımdan ayrılanlar listelenmez: oyuncunun son kulüp maçı başka takımda ise (örn. transfer).
+  // Milli maçlar sayılmaz, yoksa milli aradan sonra oyuncu kulübünden ayrılmış görünür.
   const playerIds = [...new Set([...stats.map((s) => s.playerId), ...lineups.map((l) => l.playerId)])];
   const latest = await prisma.playerMatchStat.findMany({
-    where: { playerId: { in: playerIds }, match: { status: "finished" } },
+    where: { playerId: { in: playerIds }, match: { status: "finished", leagueId: { notIn: [...NATIONAL_TEAM_LEAGUES] } } },
     orderBy: { match: { eventDate: "desc" } },
     distinct: ["playerId"],
     select: { playerId: true, teamId: true },

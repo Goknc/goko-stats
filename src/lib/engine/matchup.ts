@@ -1,6 +1,6 @@
 // src/lib/engine/matchup.ts
 // Karşılaştırma sayfası: iki takımın son maçlarındaki form, ortalamalar ve maç trendleri yan yana. Saf fonksiyonlar.
-import { CATEGORIES, teamMetrics, type Category, type CompFilter, type Result, type TeamMatch, type Venue } from "./team-metrics";
+import { CATEGORIES, compMatches, teamMetrics, type Category, type CompFilter, type Result, type TeamMatch, type Venue } from "./team-metrics";
 import { matchTotals } from "./totals";
 import { teamRuleFor, type MatchScore } from "./trends";
 
@@ -46,7 +46,7 @@ export interface MatchTrendDef {
 function filtered(matches: TeamMatch[], teamId: number, f: MatchupFilter): TeamMatch[] {
   return matches
     .filter((m) => f.venue === "all" || (f.venue === "home") === (m.homeTeamId === teamId))
-    .filter((m) => f.comp === "all" || m.competitionType === (f.comp === "league" ? "LEAGUE" : "EUROPE"))
+    .filter((m) => compMatches(m.competitionType, f.comp))
     .slice(0, f.last);
 }
 

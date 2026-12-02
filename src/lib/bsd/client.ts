@@ -2,7 +2,7 @@
 // BSD API'ye erişen tek modül (adapter). Diğer kod BSD'yi yalnızca buradan görür.
 import type {
   BsdPage, BsdLeague, BsdSeason, BsdEvent, BsdEventStats, BsdPlayerStats, BsdLineups,
-  BsdPlayerProfile, BsdCareerSeason, BsdTransfer,
+  BsdPlayerProfile, BsdCareerSeason, BsdTransfer, BsdTeam, BsdVenue, BsdManager,
 } from "./types";
 
 const BASE_URL = "https://sports.bzzoiro.com/api/v2";
@@ -119,5 +119,11 @@ export const bsd = {
   // Takımın kadrosu, profil bilgileriyle (yaş, boy, piyasa değeri, sakatlık...)
   teamPlayers: (teamId: number) => fetchAllPages<BsdPlayerProfile>("/players/", { team_id: teamId }),
   playerCareer: (playerId: number) => bsdFetch<{ player_id: number; seasons: BsdCareerSeason[] }>(`/players/${playerId}/career/`),
+  team: (teamId: number) => bsdFetch<BsdTeam>(`/teams/${teamId}/`),
+  venue: (venueId: number) => bsdFetch<BsdVenue>(`/venues/${venueId}/`),
+  teamManagers: (teamId: number) => fetchAllPages<BsdManager>("/managers/", { team_id: teamId }),
+  // Hocanın en son (tarihçe en yeniden) maçı: aynı takıma bağlı birden fazla hoca dönünce hangisinin güncel olduğunu ayırmak için
+  managerLatestMatch: async (managerId: number) =>
+    (await bsdFetch<BsdPage<{ event_date: string }>>(`/managers/${managerId}/matches/`, { limit: 1 })).results[0]?.event_date ?? null,
   playerTransfers: (playerId: number) => bsdFetch<{ player_id: number; transfers: BsdTransfer[] }>(`/players/${playerId}/transfers/`),
 };

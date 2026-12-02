@@ -2,6 +2,7 @@
 // Takım ve oyuncu araması (başlıktaki arama kutusu, /search sayfası ve karşılaştırma seçicisi).
 // Ada göre büyük/küçük harf duyarsız; adı aranan kelimeyle başlayanlar önde, sonra en son maçı yeni olanlar.
 import { prisma } from "./prisma";
+import { NATIONAL_TEAM_LEAGUES } from "./engine/leagues";
 import { teamNamesMatching } from "./team-names";
 
 export interface TeamHit {
@@ -79,9 +80,9 @@ export async function searchPlayers(q: string, limit = 8): Promise<PlayerHit[]> 
   });
   if (!players.length) return [];
 
-  // Güncel takım: en son maçındaki takımı
+  // Güncel takım: en son kulüp maçındaki takımı (milli maçlar sayılmaz)
   const latest = await prisma.playerMatchStat.findMany({
-    where: { playerId: { in: players.map((p) => p.id) } },
+    where: { playerId: { in: players.map((p) => p.id) }, match: { leagueId: { notIn: [...NATIONAL_TEAM_LEAGUES] } } },
     orderBy: { match: { eventDate: "desc" } },
     distinct: ["playerId"],
     select: { playerId: true, team: { select: { name: true } }, match: { select: { eventDate: true } } },

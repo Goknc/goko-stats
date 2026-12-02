@@ -1,6 +1,6 @@
 // src/app/teams/[id]/page.tsx
 // Takım sayfası: son maçlarda takım istatistikleri (gol, korner, şut, kart...) ve oyuncu tablosu, liste ya da grafik.
-// Filtreler adres satırında: ?tab=oyuncu&view=grafik&cat=corners&period=H1&venue=home&comp=league&last=20&stat=shotsTotal
+// Filtreler adres satırında: ?tab=oyuncu&view=grafik&cat=corners&period=H1&venue=home&comp=league&t=1&last=sezon&stat=shotsTotal
 // Oyuncu sekmesi yalnızca oyuncu verisi açık liglerde; ligde kapatılan istatistikler seçeneklerde görünmez.
 // Oyuncu ortalamaları yalnızca ilk 11 maçlarından (öne çıkanlardaki örnek kuralıyla aynı).
 import Link from "next/link";
@@ -8,9 +8,11 @@ import { notFound } from "next/navigation";
 import { loadTeamPage, loadPlayerGrid } from "@/lib/team-page";
 import { lineRate, DEFAULT_PLAYER_LINES } from "@/lib/engine/player-line";
 import {
-  teamMetrics, defaultLine, lineHitRate, CATEGORIES,
+  teamMetrics, defaultLine, lineHitRate, compMatches, CATEGORIES, EXTRA_CATEGORIES, ALL_CATEGORIES,
   type Category, type Period, type Venue, type CompFilter, type LineRate, type LineDir, type TeamMatch,
 } from "@/lib/engine/team-metrics";
+import { formatEur } from "@/lib/engine/player-bio";
+import { trCountry, trLeague } from "@/lib/team-names";
 import type { GridStat, GridRow } from "@/lib/engine/player-grid";
 import { TZ } from "@/lib/dates";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,7 +27,7 @@ export const dynamic = "force-dynamic";
 type Tab = "takim" | "oyuncu";
 type View = "liste" | "grafik";
 type Side = "total" | "for" | "against";
-type Search = Partial<Record<"tab" | "view" | "cat" | "period" | "venue" | "comp" | "last" | "stat" | "side" | "dir" | "line" | "player", string>>;
+type Search = Partial<Record<"tab" | "view" | "cat" | "period" | "venue" | "comp" | "t" | "last" | "stat" | "side" | "dir" | "line" | "player", string>>;
 
 const PERIODS: { key: Period; label: string }[] = [
   { key: "FULL", label: "Maç" },
@@ -41,6 +43,7 @@ const COMPS: { key: CompFilter; label: string }[] = [
   { key: "all", label: "Tüm turnuvalar" },
   { key: "league", label: "Lig" },
   { key: "europe", label: "Avrupa" },
+  { key: "cup", label: "Kupa" },
 ];
 const VIEWS: { key: View; label: string }[] = [
   { key: "liste", label: "Liste" },
@@ -51,13 +54,16 @@ const DIRS: { key: LineDir; label: string }[] = [
   { key: "under", label: "En fazla" },
 ];
 const LASTS = [5, 10, 20, 40] as const;
-const TEAM_CATEGORIES = CATEGORIES;
+const SEASON = "sezon"; // ?last=sezon → güncel sezonun bütün maçları
+const LAST_OPTIONS = [...LASTS.map((n) => ({ key: String(n), label: `Son ${n}` })), { key: SEASON, label: "Bu sezon" }];
+const TEAM_CATEGORIES = ALL_CATEGORIES;
 
 const pick = <T extends string>(value: string | undefined, options: readonly { key: T }[], fallback: T): T =>
   options.some((o) => o.key === value) ? (value as T) : fallback;
 
 const shortDate = (d: Date) => d.toLocaleDateString("tr-TR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit" });
 const fmt = (n: number | null, digits = 2) => (n === null ? "–" : n.toFixed(digits).replace(".", ","));
+const num0 = (n: number) => n.toLocaleString("tr-TR");
 // Eşik yazımı: en az 3 → "3+", en fazla 2 → "≤2" (adres çubuğunda 2.5 olarak durur)
 const lineText = (line: number, dir: LineDir) => (dir === "over" ? `${Math.ceil(line)}+` : `≤${Math.floor(line)}`);
 const pctOf = (r: number | null) => (r === null ? "–" : `%${Math.round(r * 100)}`);
@@ -80,14 +86,14 @@ function AvgTile({ label, value, tone }: { label: string; value: number | null; 
 const rateTone = (rate: number) =>
   rate >= 0.8 ? "bg-hit-block text-white" : rate >= 0.6 ? "bg-hit/20 text-hit" : "bg-secondary text-muted-foreground";
 
-function LineChips({ title, lines }: { title: string; lines: LineRate[] }) {
+function LineChips({ title, lines, decimals }: { title: string; lines: LineRate[]; decimals?: boolean }) {
   if (!lines.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="w-20 shrink-0 text-muted-foreground">{title}</span>
       {lines.map((l) => (
         <span key={l.line} className={cn("rounded-md px-2.5 py-1 tabular-nums", rateTone(l.total ? l.hits / l.total : 0))}>
-          {Math.ceil(l.line)}+ <strong>{l.hits}/{l.total}</strong>
+          {decimals ? `>${fmt(l.line, 1)}` : `${Math.ceil(l.line)}+`} <strong>{l.hits}/{l.total}</strong>
         </span>
       ))}
     </div>
@@ -134,6 +140,117 @@ function ChartControls({
   );
 }
 
+// Kulüp kartı: stadyum, teknik direktör, kadro değeri, yaş ortalaması (yalnızca bilinenler)
+function ClubCard({ data }: { data: NonNullable<Awaited<ReturnType<typeof loadTeamPage>>> }) {
+  const { info, squad } = data;
+  const facts: { label: string; value: string; sub?: string }[] = [];
+  if (info.venueName)
+    facts.push({
+      label: "Stadyum",
+      value: info.venueName,
+      sub: [info.venueCity, info.venueCapacity ? `${num0(info.venueCapacity)} kişilik` : null, info.venueBuiltYear ? `açılış ${info.venueBuiltYear}` : null]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  if (info.managerName) facts.push({ label: "Teknik direktör", value: info.managerName });
+  const value = formatEur(squad.valueEur);
+  if (value) facts.push({ label: "Kadro değeri", value });
+  if (squad.avgAge !== null) facts.push({ label: "Yaş ortalaması", value: fmt(squad.avgAge, 1) });
+  if (squad.players > 0)
+    facts.push({
+      label: "Kadro",
+      value: `${squad.players} oyuncu`,
+      sub: squad.foreigners !== null ? `${squad.foreigners} yabancı` : undefined,
+    });
+  if (info.country) facts.push({ label: "Ülke", value: trCountry(info.country) });
+  if (!facts.length) return null;
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {facts.map((f) => (
+        <div key={f.label} className="rounded-2xl border-2 border-foreground bg-white px-4 py-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{f.label}</div>
+          <div className="mt-1 text-lg font-bold leading-tight">{f.value}</div>
+          {f.sub && <div className="mt-0.5 text-sm text-muted-foreground">{f.sub}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface CompSummary { leagueId: number; name: string; played: number; W: number; D: number; L: number; gf: number; ga: number }
+
+// Bu sezon turnuva turnuva: maç, galibiyet-beraberlik-mağlubiyet, attığı-yediği gol
+function seasonSummary(matches: TeamMatch[], teamId: number): CompSummary[] {
+  const byComp = new Map<number, CompSummary>();
+  for (const m of matches) {
+    if (!m.currentSeason || m.leagueId === undefined || m.homeScore === null || m.awayScore === null) continue;
+    const home = m.homeTeamId === teamId;
+    const gf = home ? m.homeScore : m.awayScore;
+    const ga = home ? m.awayScore : m.homeScore;
+    const row = byComp.get(m.leagueId) ?? { leagueId: m.leagueId, name: trLeague(m.competition), played: 0, W: 0, D: 0, L: 0, gf: 0, ga: 0 };
+    row.played++;
+    row[gf > ga ? "W" : gf < ga ? "L" : "D"]++;
+    row.gf += gf;
+    row.ga += ga;
+    byComp.set(m.leagueId, row);
+  }
+  return [...byComp.values()].sort((a, b) => b.played - a.played);
+}
+
+function SeasonTable({ rows, href }: { rows: CompSummary[]; href: (leagueId: number) => string }) {
+  if (!rows.length) return null;
+  const total = rows.reduce(
+    (t, r) => ({ ...t, played: t.played + r.played, W: t.W + r.W, D: t.D + r.D, L: t.L + r.L, gf: t.gf + r.gf, ga: t.ga + r.ga }),
+    { leagueId: 0, name: "Toplam", played: 0, W: 0, D: 0, L: 0, gf: 0, ga: 0 },
+  );
+  const cell = "py-2 pl-3 text-right tabular-nums";
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <h2 className="poster mb-3 text-2xl">Bu sezon</h2>
+        <div className="pop-scroll overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="py-2 font-normal">Turnuva</th>
+                <th className="py-2 pl-3 text-right font-normal">Maç</th>
+                <th className="py-2 pl-3 text-right font-normal">G</th>
+                <th className="py-2 pl-3 text-right font-normal">B</th>
+                <th className="py-2 pl-3 text-right font-normal">M</th>
+                <th className="py-2 pl-3 text-right font-normal">Gol</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...rows, ...(rows.length > 1 ? [total] : [])].map((r) => (
+                <tr key={r.leagueId} className={cn("border-t border-border", r.leagueId === 0 && "font-bold")}>
+                  <td className="py-2">
+                    {r.leagueId === 0 ? (
+                      r.name
+                    ) : (
+                      <Link href={href(r.leagueId)} scroll={false} className="flex items-center gap-2 font-semibold hover:text-primary">
+                        <LeagueLogo id={r.leagueId} name={r.name} size={20} />
+                        {r.name}
+                      </Link>
+                    )}
+                  </td>
+                  <td className={cn(cell, "font-bold")}>{r.played}</td>
+                  <td className={cn(cell, "text-hit")}>{r.W}</td>
+                  <td className={cn(cell, "text-muted-foreground")}>{r.D}</td>
+                  <td className={cn(cell, "text-miss")}>{r.L}</td>
+                  <td className={cell}>
+                    {r.gf}-{r.ga}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Turnuva adına tıklayınca aşağıdaki istatistikler o turnuvanın bu sezonki maçlarına göre süzülür.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 const stepButton = "flex size-7 items-center justify-center rounded-md border-2 border-foreground bg-white text-lg font-bold hover:bg-[var(--yellow)]";
 
 const RESULT_TONE = { W: "bg-hit-block text-white", D: "bg-secondary text-foreground", L: "bg-miss-block text-white" } as const;
@@ -156,18 +273,28 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
   const statOptions = data.playerStats;
   const venue = pick<Venue>(sp.venue, VENUES, "all");
   const comp = pick<CompFilter>(sp.comp, COMPS, "all");
-  const last = LASTS.find((n) => String(n) === sp.last) ?? 10;
+  // Tek turnuva (?t=1): takımın oynadığı turnuvalardan biri
+  const competitions = [...new Map(data.matches.map((m) => [m.leagueId!, trLeague(m.competition)])).entries()].map(([id, label]) => ({
+    id,
+    label,
+    count: data.matches.filter((m) => m.leagueId === id && m.currentSeason).length,
+  }));
+  const competitionId = competitions.find((c) => String(c.id) === sp.t)?.id ?? null;
+  const seasonOnly = sp.last === SEASON;
+  const last = seasonOnly ? Infinity : (LASTS.find((n) => String(n) === sp.last) ?? 10);
   const stat = pick<GridStat>(sp.stat, statOptions, statOptions[0]?.key ?? "goals");
   const side = pick<Side>(sp.side, [{ key: "total" }, { key: "for" }, { key: "against" }], "total");
   const dir = pick<LineDir>(sp.dir, DIRS, "over");
   const lineParam = Number(sp.line);
 
+  const catDef = TEAM_CATEGORIES.find((c) => c.key === category)!;
   const state = {
-    tab, view, cat: category, period, venue, comp, last: String(last), stat, side, dir,
+    tab, view, cat: category, period, venue, comp, t: competitionId === null ? "" : String(competitionId),
+    last: seasonOnly ? SEASON : String(last), stat, side, dir,
     line: sp.line ?? "", player: sp.player ?? "",
   };
   const defaults: Record<string, string | undefined> = {
-    tab: "takim", view: "liste", cat: catOptions[0].key, period: periodOptions[0].key, venue: "all", comp: "all", last: "10",
+    tab: "takim", view: "liste", cat: catOptions[0].key, period: periodOptions[0].key, venue: "all", comp: "all", t: "", last: "10",
     stat: statOptions[0]?.key, side: "total", dir: "over", line: "", player: "",
   };
   // Filtre değişince çizgi ortalamaya göre yeniden seçilsin diye line sıfırlanır (yalnızca çizgi düğmeleri korur)
@@ -180,7 +307,10 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
     return `/teams/${teamId}${q ? `?${q}` : ""}`;
   };
 
-  const metrics = teamMetrics(data.matches, teamId, { category, period, venue, comp, last });
+  const metrics = teamMetrics(data.matches, teamId, { category, period, venue, comp, last, seasonOnly, competitionId });
+  const season = seasonSummary(data.matches, teamId);
+  // Ondalıklı kategorilerde (xG) değerler iki basamakla
+  const val = (n: number) => (catDef.decimals ? fmt(n) : String(n));
 
   // Oyuncu sekmesi: oyuncu verisi olan maçlardan son N (yarı filtresi yok, oyuncu verisi maç geneli)
   let gridMatches: typeof data.matches = [];
@@ -189,7 +319,9 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
     gridMatches = data.matches
       .filter((m) => m.hasPlayerData)
       .filter((m) => venue === "all" || (venue === "home") === (m.homeTeamId === teamId))
-      .filter((m) => comp === "all" || m.competitionType === (comp === "league" ? "LEAGUE" : "EUROPE"))
+      .filter((m) => compMatches(m.competitionType, comp))
+      .filter((m) => !seasonOnly || m.currentSeason)
+      .filter((m) => competitionId === null || m.leagueId === competitionId)
       .slice(0, last);
     grid = await loadPlayerGrid(teamId, gridMatches.map((m) => m.id), stat);
   }
@@ -214,8 +346,10 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
   const opponentOf = (m: TeamMatch) => (m.homeTeamId === teamId ? m.awayName : m.homeName);
 
   // ----- Takım grafiği -----
-  const teamValues = metrics.rows.map((r) => (side === "for" ? r.for : side === "against" ? r.against : r.total));
-  const teamAvg = side === "for" ? metrics.avgFor : side === "against" ? metrics.avgAgainst : metrics.avgTotal;
+  // Topla oynamada toplam yok (hep 100): takımın kendi değeri gösterilir
+  const chartSide: Side = catDef.noTotal && side === "total" ? "for" : side;
+  const teamValues = metrics.rows.map((r) => (chartSide === "for" ? r.for : chartSide === "against" ? r.against : r.total));
+  const teamAvg = chartSide === "for" ? metrics.avgFor : chartSide === "against" ? metrics.avgAgainst : metrics.avgTotal;
   const teamLine = lineParam > 0 ? lineParam : defaultLine(teamAvg);
   const teamDir: LineDir = dir;
   const teamBars: Bar[] = metrics.rows.map((r, i) => ({
@@ -290,6 +424,9 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
         )}
       </header>
 
+      <ClubCard data={data} />
+      <SeasonTable rows={season} href={(id) => href({ t: String(id), last: SEASON, comp: "all" })} />
+
       {/* Sekmeler */}
       <nav className="flex flex-wrap gap-2.5">
         {(playersAvailable ? (["takim", "oyuncu"] as const) : (["takim"] as const)).map((key) => (
@@ -314,13 +451,33 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
       <div className="flex flex-wrap gap-2">
         <Segmented options={VIEWS} value={view} href={(k) => href({ view: k })} />
         <Segmented options={VENUES} value={venue} href={(k) => href({ venue: k })} />
-        <Segmented options={LASTS.map((n) => ({ key: String(n), label: `Son ${n}` }))} value={String(last)} href={(k) => href({ last: k })} />
+        <Segmented options={LAST_OPTIONS} value={state.last} href={(k) => href({ last: k })} />
         {tab === "takim" && periodOptions.length > 1 && <Segmented options={periodOptions} value={period} href={(k) => href({ period: k })} />}
-        <Segmented options={COMPS} value={comp} href={(k) => href({ comp: k })} />
+        <Segmented options={COMPS} value={comp} href={(k) => href({ comp: k, t: "" })} />
+        {competitions.length > 1 && (
+          <FilterSelect
+            label="Turnuva"
+            selected={competitionId === null ? "all" : String(competitionId)}
+            groups={[
+              { options: [{ value: "all", label: "Hepsi", href: href({ t: "" }) }] },
+              {
+                title: "Bu sezonki maç sayısı",
+                options: competitions.map((c) => ({ value: String(c.id), label: c.label, count: c.count, href: href({ t: String(c.id), comp: "all" }) })),
+              },
+            ]}
+          />
+        )}
       </div>
       <div className="pb-1.5 pr-1.5">
         {tab === "takim" ? (
-          <Segmented options={catOptions} value={category} href={(k) => href({ cat: k })} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented options={CATEGORIES} value={category} href={(k) => href({ cat: k })} />
+            <FilterSelect
+              label="Diğer"
+              selected={category}
+              groups={[{ title: "Ek istatistikler", options: EXTRA_CATEGORIES.map((c) => ({ value: c.key, label: c.label, href: href({ cat: c.key }) })) }]}
+            />
+          </div>
         ) : (
           <Segmented options={statOptions} value={stat} href={(k) => href({ stat: k })} />
         )}
@@ -338,14 +495,14 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
       {tab === "takim" && view === "liste" && shown > 0 && (
         <Card>
           <CardContent className="space-y-4 pt-6">
-            <div className="grid grid-cols-3 gap-2">
-              <AvgTile label="Toplam" value={metrics.avgTotal} />
+            <div className={cn("grid gap-2", catDef.noTotal ? "grid-cols-2" : "grid-cols-3")}>
+              {!catDef.noTotal && <AvgTile label="Toplam" value={metrics.avgTotal} />}
               <AvgTile label={forLabel} value={metrics.avgFor} tone="text-hit" />
               <AvgTile label={againstLabel} value={metrics.avgAgainst} />
             </div>
             <div className="space-y-2">
-                  <LineChips title="Toplam" lines={metrics.totalLines} />
-                  <LineChips title={forLabel} lines={metrics.forLines} />
+                  {!catDef.noTotal && <LineChips title="Toplam" lines={metrics.totalLines} decimals={catDef.decimals} />}
+                  <LineChips title={forLabel} lines={metrics.forLines} decimals={catDef.decimals} />
             </div>
 
             <div className="pop-scroll overflow-x-auto">
@@ -357,7 +514,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
                     <th className="hidden py-2 pr-3 font-normal md:table-cell">Turnuva</th>
                     <th className="py-2 pr-3 text-right font-normal">{forLabel}</th>
                     <th className="py-2 pr-3 text-right font-normal">{againstLabel}</th>
-                    <th className="py-2 text-right font-normal">Toplam</th>
+                    {!catDef.noTotal && <th className="py-2 text-right font-normal">Toplam</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -384,12 +541,10 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
                         </td>
                         <td className="hidden py-2 pr-3 text-muted-foreground md:table-cell">{m.competition}</td>
                         <td className="py-2 pr-3 text-right font-semibold tabular-nums text-hit">
-                          {r.for}
+                          {val(r.for)}
                         </td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">{r.against}</td>
-                        <td className="py-2 text-right font-bold tabular-nums">
-                          {r.total}
-                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">{val(r.against)}</td>
+                        {!catDef.noTotal && <td className="py-2 text-right font-bold tabular-nums">{val(r.total)}</td>}
                       </tr>
                     );
                   })}
@@ -419,11 +574,11 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
               extra={
                 <Segmented
                   options={[
-                    { key: "total", label: "Toplam" },
-                    { key: "for", label: forLabel },
-                    { key: "against", label: againstLabel },
-                  ] as const}
-                  value={side}
+                    ...(catDef.noTotal ? [] : [{ key: "total" as const, label: "Toplam" }]),
+                    { key: "for" as const, label: forLabel },
+                    { key: "against" as const, label: againstLabel },
+                  ]}
+                  value={chartSide}
                   href={(k) => href({ side: k })}
                 />
               }
@@ -482,7 +637,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
                     <tr key={row.playerId} className="border-t border-border">
                       <td className="whitespace-nowrap py-2 pr-6">
                         <Link href={`/players/${row.playerId}`} className="flex items-center gap-2 font-semibold hover:text-primary">
-                          <PlayerPhoto id={row.playerId} name={row.name} size={28} />
+                          <PlayerPhoto id={row.playerId} name={row.name} size={40} />
                           {row.name}
                         </Link>
                       </td>
@@ -543,7 +698,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
                   hrefDir={(d) => href({ dir: d, line: String(playerLine), player: String(chosen.playerId) })}
                   extra={
                     <span className="flex items-center gap-3">
-                    <PlayerPhoto id={chosen.playerId} name={chosen.name} size={40} />
+                    <PlayerPhoto id={chosen.playerId} name={chosen.name} size={56} />
                     <FilterSelect
                       label="Oyuncu"
                       selected={String(chosen.playerId)}

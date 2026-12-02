@@ -6,13 +6,13 @@ on:
   schedule:
     - cron: "0 9 * * *" # daily: seasons, fixtures/results, match & player stats, lineups for the next 48 h, then careers/transfers
     - cron: "20 * * * *" # hourly: lineups + injury/suspension lists of matches starting in the next 3 h (confirmed XIs come ~1 h before kick-off)
-    - cron: "0 4 * * 1" # weekly (Monday): player profiles (market value, injuries, contracts, shirt numbers) + careers/transfers
+    - cron: "0 4 * * 1" # weekly (Monday): player profiles (market value, injuries, contracts, shirt numbers) + careers/transfers + club info
   workflow_dispatch:
     inputs:
       job:
         description: "Which sync to run"
         type: choice
-        options: [daily, lineups, players, careers]
+        options: [daily, lineups, players, careers, team-extras, team-info]
         default: daily
 
 concurrency:
@@ -67,6 +67,16 @@ jobs:
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'careers'))
         run: npm run sync:careers
+      # Eski maçların ek takım istatistikleri (topla oynama, xG, pas...): günde 1000 maç, bitince boşa istek atmaz
+      - name: Team extras
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
+        if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'team-extras'))
+        run: npm run sync:team-extras
+      # Kulüp bilgisi (stadyum, teknik direktör): haftalık
+      - name: Team info
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
+        if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 4 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.job == 'team-info'))
+        run: npm run sync:team-info
       - name: Lineups
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '20 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'lineups'))

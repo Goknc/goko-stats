@@ -2,6 +2,7 @@
 // Aralarındaki son karşılaşmaların oyuncu verisini okur, hesabı motora (engine/h2h-players) bırakır.
 // Yalnızca oyuncu verisi olan maçlar sayılır (skor arşivi ve oyuncu istatistiği kapalı ligler hariç).
 import { prisma } from "./prisma";
+import { NATIONAL_TEAM_LEAGUES } from "./engine/leagues";
 import { summarizeH2HPlayers, type H2HPlayers } from "./engine/h2h-players";
 
 export const H2H_PLAYER_MATCHES = 6;
@@ -31,9 +32,12 @@ export async function loadH2HPlayers(homeId: number, awayId: number, before: Dat
     },
   });
 
-  // Oyuncunun şu anki takımı: bugünden önceki son maçında oynadığı takım
+  // Oyuncunun şu anki takımı: bugünden önceki son kulüp maçında oynadığı takım (milli maçlar sayılmaz)
   const latest = await prisma.playerMatchStat.findMany({
-    where: { playerId: { in: [...new Set(stats.map((s) => s.playerId))] }, match: { status: "finished", eventDate: { lt: before } } },
+    where: {
+      playerId: { in: [...new Set(stats.map((s) => s.playerId))] },
+      match: { status: "finished", eventDate: { lt: before }, leagueId: { notIn: [...NATIONAL_TEAM_LEAGUES] } },
+    },
     orderBy: { match: { eventDate: "desc" } },
     distinct: ["playerId"],
     select: { playerId: true, teamId: true },

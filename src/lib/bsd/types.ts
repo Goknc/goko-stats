@@ -46,6 +46,38 @@ export interface BsdTeamStats {
   shots_on_target: number | null;
   fouls: number | null;
   offsides: number | null;
+  // Ek alanlar (eski maçlarda gelmeyebilir)
+  ball_possession?: number | null;
+  expected_goals?: number | null;
+  big_chances?: number | null;
+  goalkeeper_saves?: number | null;
+  passes?: number | null;
+  total_tackles?: number | null;
+  throw_ins?: number | null;
+  goal_kicks?: number | null;
+}
+
+export interface BsdTeam {
+  id: number;
+  name: string;
+  short_name: string | null;
+  country: string | null;
+  venue_id: number | null;
+}
+
+export interface BsdVenue {
+  id: number;
+  name: string;
+  city: string | null;
+  capacity: number | null;
+  built_year: number | null;
+}
+
+export interface BsdManager {
+  id: number;
+  name: string;
+  current_team_id: number | null;
+  stats_updated_at?: string | null;
 }
 
 export interface BsdEventStats {

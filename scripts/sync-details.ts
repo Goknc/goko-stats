@@ -11,6 +11,7 @@ import type {
   BsdEventStats, BsdLineups, BsdPlayerStats, BsdTeamStats, BsdPlayerStat, BsdLineupPlayer,
 } from "../src/lib/bsd/types";
 import { playerExtras } from "../src/lib/bsd/player-extras";
+import { teamExtras } from "../src/lib/bsd/team-extras";
 import { runJob } from "./lib/run-job";
 
 const SETTLE_HOURS = 6;
@@ -41,6 +42,7 @@ function teamStatRow(matchId: number, teamId: number, period: PeriodCode, isHome
     shotsOnTarget: s.shots_on_target ?? null,
     fouls: s.fouls ?? null,
     offsides: s.offsides ?? null,
+    ...teamExtras(s),
   };
 }
 
@@ -143,7 +145,7 @@ async function saveDetails(m: MatchRef, stats: BsdEventStats, ps: BsdPlayerStats
         });
       }
 
-      await tx.match.update({ where: { id: m.id }, data: { detailsSyncedAt: new Date() } });
+      await tx.match.update({ where: { id: m.id }, data: { detailsSyncedAt: new Date(), teamExtrasAt: new Date() } });
     },
     { timeout: 30_000 },
   );

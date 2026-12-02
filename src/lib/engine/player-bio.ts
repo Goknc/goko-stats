@@ -10,9 +10,10 @@ export function ageOn(birth: Date, now: Date): number {
   return age;
 }
 
-// 32000000 → "32 mn €", 1500000 → "1,5 mn €", 850000 → "850 bin €"
+// 1520000000 → "1,52 mr €", 32000000 → "32 mn €", 1500000 → "1,5 mn €", 850000 → "850 bin €"
 export function formatEur(n: number | null): string | null {
   if (n === null || n <= 0) return null;
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} mr €`;
   if (n >= 1_000_000) {
     const m = n / 1_000_000;
     return `${m.toLocaleString("tr-TR", { maximumFractionDigits: m >= 10 ? 0 : 1 })} mn €`;

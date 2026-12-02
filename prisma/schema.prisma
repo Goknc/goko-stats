@@ -71,6 +71,18 @@ model Team {
   id   Int    @id // BSD team_id
   name String
 
+  // Kulüp bilgisi (BSD /teams, /venues, /managers): haftalık sync-team-info
+  shortName      String?
+  country        String?
+  venueId        Int?
+  venueName      String?
+  venueCity      String?
+  venueCapacity  Int?
+  venueBuiltYear Int?
+  managerId      Int?
+  managerName    String?
+  infoSyncedAt   DateTime?
+
   homeMatches Match[]           @relation("HomeTeam")
   awayMatches Match[]           @relation("AwayTeam")
   teamStats   TeamMatchStat[]
@@ -132,6 +144,7 @@ model Match {
   homeScoreHt     Int?
   awayScoreHt     Int?
   detailsSyncedAt DateTime? // stats, player-stats, lineups çekildiği zaman
+  teamExtrasAt    DateTime? // takım istatistiğinin ek alanları (topla oynama, xG, pas...) çekildiği zaman
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   scoresOnly      Boolean   @default(false) // yalnızca skor arşivi; sync-details dokunmaz
@@ -167,6 +180,15 @@ model TeamMatchStat {
   shotsOnTarget Int?
   fouls         Int?
   offsides      Int?
+  // Ek alanlar (Aralık 2026'dan itibaren; eski maçlar sync-team-extras ile doldurulur)
+  possession    Int? // topla oynama yüzdesi
+  xg            Float?
+  bigChances    Int?
+  saves         Int?
+  passes        Int?
+  tackles       Int?
+  throwIns      Int?
+  goalKicks     Int?
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   team  Team  @relation(fields: [teamId], references: [id])

@@ -3,12 +3,23 @@
 // maç maç değerler, ortalamalar ve çizgi tutma oranları. Saf fonksiyon, veritabanı yok.
 import { teamCards } from "./totals";
 
-export type Category = "goals" | "corners" | "shots" | "sot" | "cards" | "fouls";
+export type BaseCategory = "goals" | "corners" | "shots" | "sot" | "cards" | "fouls";
+// Ek kategoriler: takım istatistiğinin Aralık 2026'da eklenen alanları (eski maçlar sonradan dolduruluyor)
+export type ExtraCategory = "offsides" | "possession" | "xg" | "bigChances" | "saves" | "passes" | "tackles" | "throwIns" | "goalKicks";
+export type Category = BaseCategory | ExtraCategory;
 export type Period = "FULL" | "H1" | "H2";
 export type Venue = "all" | "home" | "away";
-export type CompFilter = "all" | "league" | "europe";
+export type CompFilter = "all" | "league" | "europe" | "cup";
 
-export const CATEGORIES: { key: Category; label: string }[] = [
+export interface CategoryDef<K extends Category = Category> {
+  key: K;
+  label: string;
+  decimals?: boolean; // xG gibi ondalıklı
+  noTotal?: boolean; // iki takımın toplamı anlamsız (topla oynama hep 100)
+}
+
+// Temel kategoriler (karşılaştırma sayfası da bunları kullanır)
+export const CATEGORIES: CategoryDef<BaseCategory>[] = [
   { key: "goals", label: "Gol" },
   { key: "corners", label: "Korner" },
   { key: "shots", label: "Şut" },
@@ -16,6 +27,26 @@ export const CATEGORIES: { key: Category; label: string }[] = [
   { key: "cards", label: "Kart" },
   { key: "fouls", label: "Faul" },
 ];
+
+export const EXTRA_CATEGORIES: CategoryDef<ExtraCategory>[] = [
+  { key: "possession", label: "Topla oynama (%)", noTotal: true },
+  { key: "xg", label: "Beklenen gol (xG)", decimals: true },
+  { key: "bigChances", label: "Net fırsat" },
+  { key: "offsides", label: "Ofsayt" },
+  { key: "saves", label: "Kurtarış" },
+  { key: "passes", label: "Pas" },
+  { key: "tackles", label: "Top kapma" },
+  { key: "throwIns", label: "Taç" },
+  { key: "goalKicks", label: "Aut (kale vuruşu)" },
+];
+
+export const ALL_CATEGORIES: CategoryDef[] = [...CATEGORIES, ...EXTRA_CATEGORIES];
+
+// Turnuva türü filtresi
+export function compMatches(competitionType: string, comp: CompFilter): boolean {
+  if (comp === "all") return true;
+  return competitionType === (comp === "league" ? "LEAGUE" : comp === "europe" ? "EUROPE" : "CUP");
+}
 
 export interface PeriodStat {
   teamId: number;
@@ -27,6 +58,16 @@ export interface PeriodStat {
   shotsOnTarget: number | null;
   fouls: number | null;
   secondYellows?: number; // yalnızca maç geneli için bilinir
+  // Ek alanlar (karşılaştırma sayfası çekmez; yoksa o kategori boş sayılır)
+  offsides?: number | null;
+  possession?: number | null;
+  xg?: number | null;
+  bigChances?: number | null;
+  saves?: number | null;
+  passes?: number | null;
+  tackles?: number | null;
+  throwIns?: number | null;
+  goalKicks?: number | null;
 }
 
 export interface TeamMatch {
@@ -34,6 +75,8 @@ export interface TeamMatch {
   eventDate: Date;
   competition: string;
   competitionType: string; // LEAGUE, EUROPE, CUP, FRIENDLY
+  leagueId?: number; // turnuva id'si (tek turnuva filtresi için)
+  currentSeason?: boolean; // güncel sezonun maçı mı ("Bu sezon" filtresi)
   homeTeamId: number;
   awayTeamId: number;
   homeName: string;
@@ -97,6 +140,8 @@ function statOf(m: TeamMatch, teamId: number, period: Period, cat: Exclude<Categ
       return s.fouls;
     case "cards":
       return teamCards(s);
+    default:
+      return s[cat] ?? null;
   }
 }
 
@@ -132,7 +177,9 @@ export interface MetricFilters {
   period: Period;
   venue: Venue;
   comp: CompFilter;
-  last: number;
+  last: number; // "Bu sezon" seçiliyse Infinity
+  seasonOnly?: boolean; // yalnızca güncel sezonun maçları
+  competitionId?: number | null; // tek bir turnuva
 }
 
 // matches: en yeniden eskiye. Seçilen istatistiği olmayan maçlar atlanır, sonra son N alınır.
@@ -143,8 +190,9 @@ export function teamMetrics(matches: TeamMatch[], teamId: number, f: MetricFilte
     const isHome = m.homeTeamId === teamId;
     if (f.venue === "home" && !isHome) continue;
     if (f.venue === "away" && isHome) continue;
-    if (f.comp === "league" && m.competitionType !== "LEAGUE") continue;
-    if (f.comp === "europe" && m.competitionType !== "EUROPE") continue;
+    if (!compMatches(m.competitionType, f.comp)) continue;
+    if (f.seasonOnly && !m.currentSeason) continue;
+    if (f.competitionId != null && m.leagueId !== f.competitionId) continue;
     const v = metricOf(m, teamId, f.category, f.period);
     if (!v) continue;
     rows.push({ match: m, isHome, for: v.for, against: v.against, total: v.for + v.against, result: resultOf(m, isHome) });

@@ -7,7 +7,7 @@ import { loadTeamPage, type TeamPageMatch } from "@/lib/team-page";
 import { loadHeadToHead } from "@/lib/h2h-loader";
 import { h2hFilterFromParams, h2hFilterParams } from "@/lib/engine/h2h";
 import { teamProfile, type MatchTrendDef, type TeamProfile } from "@/lib/engine/matchup";
-import type { CompFilter, Result, Venue } from "@/lib/engine/team-metrics";
+import { compMatches, type CompFilter, type Result, type Venue } from "@/lib/engine/team-metrics";
 import { TRENDS } from "@/lib/trend-config";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { H2HCard } from "@/components/h2h-card";
@@ -29,6 +29,7 @@ const COMPS: { key: CompFilter; label: string }[] = [
   { key: "all", label: "Tüm turnuvalar" },
   { key: "league", label: "Lig" },
   { key: "europe", label: "Avrupa" },
+  { key: "cup", label: "Kupa" },
 ];
 const LASTS = ["5", "10", "20"] as const;
 
@@ -211,7 +212,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const sampleOf = (matches: TeamPageMatch[], teamId: number) =>
     matches
       .filter((m) => venue === "all" || (venue === "home") === (m.homeTeamId === teamId))
-      .filter((m) => comp === "all" || m.competitionType === (comp === "league" ? "LEAGUE" : "EUROPE"))
+      .filter((m) => compMatches(m.competitionType, comp))
       .slice(0, filter.last);
 
   let pa: TeamProfile | null = null;
