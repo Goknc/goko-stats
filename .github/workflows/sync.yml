@@ -47,18 +47,31 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.secrets.outputs.ready == 'true'
-      - run: npx prisma migrate deploy
+      # Neon uykudaysa ilk bağlantı düşebiliyor (P1001): birkaç kez dene
+      - name: Migrate
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true'
+        run: |
+          for i in 1 2 3; do
+            npx prisma migrate deploy && exit 0
+            echo "Veritabanına ulaşılamadı, ${i}. deneme başarısız; 20 sn sonra tekrar"
+            sleep 20
+          done
+          exit 1
       - name: Daily sync
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'daily'))
         run: npm run sync:daily
       # Kariyer ve transfer geçmişi henüz çekilmemiş oyuncular, en çok oynayandan başlayarak (oyuncu başına 2 istek)
       - name: Careers
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'careers'))
         run: npm run sync:careers
       - name: Lineups
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '20 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'lineups'))
         run: npm run sync:lineups
       - name: Player profiles
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 4 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.job == 'players'))
         run: npm run sync:players

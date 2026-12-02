@@ -1,12 +1,13 @@
 // src/lib/kings.ts
 // Krallık: oyuncuların güncel sezondaki toplamları ve ortalamaları (gol, asist, pas, hava topu, ofsayt...).
 // Varsayılan tüm ligler birlikte (oyuncunun bütün turnuvalardaki toplamı); bir lig seçilirse yalnızca o lig.
-// "Güncel sezon" her ligin BSD'deki şu anki sezonudur (seasons.isCurrent). Sıralama engine/king-board'da.
+// "Güncel sezon" her ligin BSD'deki şu anki sezonudur (seasons.isCurrent); milli takım maçları yalnızca bu sezonun
+// başından itibaren sayılır (engine/leagues currentSeasonSql). Sıralama engine/king-board'da.
 // Detaylı istatistikler (pas, ikili...) eski maçlarda boş olabilir: maç ve dakika yalnızca verisi olan maçlardan sayılır.
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "./prisma";
 import { cached } from "./ttl-cache";
-import { canonicalLeagueId } from "./engine/leagues";
+import { canonicalLeagueId, currentSeasonSql } from "./engine/leagues";
 import { rankKings, type KingRow, type KingSort, type KingTotal } from "./engine/king-board";
 import { byLeaguePopularity } from "./league-order";
 import { trLeague, trTeam } from "./team-names";
@@ -93,7 +94,7 @@ export function kingLeagues(): Promise<KingLeague[]> {
       FROM matches m
       JOIN seasons se ON se.id = m."seasonId"
       JOIN leagues l ON l.id = m."leagueId"
-      WHERE se."isCurrent" AND m.status = 'finished'
+      WHERE ${Prisma.raw(currentSeasonSql())} AND m.status = 'finished'
         AND EXISTS (SELECT 1 FROM player_match_stats p WHERE p."matchId" = m.id)
       GROUP BY m."leagueId", l.name, se.name`;
 
@@ -145,7 +146,7 @@ export function kingBoard(
         JOIN matches m ON m.id = pms."matchId"
         JOIN seasons se ON se.id = m."seasonId"
         JOIN players pl ON pl.id = pms."playerId"
-        WHERE se."isCurrent" AND m.status = 'finished' AND pms."minutesPlayed" > 0
+        WHERE ${Prisma.raw(currentSeasonSql())} AND m.status = 'finished' AND pms."minutesPlayed" > 0
           AND (${Prisma.raw(stat.sql)}) IS NOT NULL ${leagueFilter} ${positionFilter}
       ),
       counts AS (
@@ -216,7 +217,7 @@ function scopeTotals(ids: number[] | null): Promise<TotalsRow[]> {
        JOIN matches m ON m.id = pms."matchId"
        JOIN seasons se ON se.id = m."seasonId"
        JOIN players p ON p.id = pms."playerId"
-       WHERE se."isCurrent" AND m.status = 'finished' AND pms."minutesPlayed" > 0 ${leagueFilter}
+       WHERE ${currentSeasonSql()} AND m.status = 'finished' AND pms."minutesPlayed" > 0 ${leagueFilter}
        GROUP BY pms."playerId", p.name, p.position`,
     ),
   );
@@ -256,7 +257,7 @@ export async function playerKingHighlights(playerId: number, position: string | 
       FROM player_match_stats pms
       JOIN matches m ON m.id = pms."matchId"
       JOIN seasons se ON se.id = m."seasonId"
-      WHERE pms."playerId" = ${playerId} AND se."isCurrent" AND m.status = 'finished' AND pms."minutesPlayed" > 0`,
+      WHERE pms."playerId" = ${playerId} AND ${Prisma.raw(currentSeasonSql())} AND m.status = 'finished' AND pms."minutesPlayed" > 0`,
   ]);
   const playedCanonical = new Set(played.map((r) => canonicalLeagueId(r.leagueId)));
   const scopes: { name: string; leagueId: number | null; ids: number[] | null }[] = leagues

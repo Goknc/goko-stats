@@ -6,6 +6,7 @@ import { cached } from "./ttl-cache";
 import { PLAYER_STAT_KEYS } from "./engine/trends";
 import { EXTRA_KEYS, type AnyStatKey } from "./engine/player-extras";
 import { MIN_MINUTES, type BenchPlayer } from "./engine/position-rank";
+import { currentSeasonSql } from "./engine/leagues";
 
 const CACHE_MS = 60 * 60 * 1000;
 const POSITIONS = new Set(["G", "D", "M", "F"]);
@@ -31,7 +32,7 @@ export function positionBenchmark(position: string | null): Promise<BenchPlayer[
        JOIN players p ON p.id = pms."playerId"
        JOIN matches m ON m.id = pms."matchId"
        JOIN seasons se ON se.id = m."seasonId"
-       WHERE se."isCurrent" AND m.status = 'finished' AND pms."minutesPlayed" > 0 AND p.position = $1
+       WHERE ${currentSeasonSql()} AND m.status = 'finished' AND pms."minutesPlayed" > 0 AND p.position = $1
        GROUP BY pms."playerId"
        HAVING SUM(pms."minutesPlayed") >= $2`,
       position,
