@@ -12,7 +12,7 @@ on:
       job:
         description: "Which sync to run"
         type: choice
-        options: [daily, lineups, players, careers, team-extras, team-info]
+        options: [daily, lineups, players, careers, team-extras, team-info, standings, match-extras, social]
         default: daily
 
 concurrency:
@@ -67,6 +67,19 @@ jobs:
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'careers'))
         run: npm run sync:careers
+      # Puan durumu, yaklaşan maçların ön bilgisi ve hakemleri, sosyal paylaşımlar: günlük
+      - name: Standings
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
+        if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'standings'))
+        run: npm run sync:standings
+      - name: Match extras
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
+        if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'match-extras'))
+        run: npm run sync:match-extras
+      - name: Social
+        continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
+        if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'social'))
+        run: npm run sync:social
       # Eski maçların ek takım istatistikleri (topla oynama, xG, pas...): günde 1000 maç, bitince boşa istek atmaz
       - name: Team extras
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez

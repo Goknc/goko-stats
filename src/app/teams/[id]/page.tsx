@@ -13,6 +13,9 @@ import {
 } from "@/lib/engine/team-metrics";
 import { formatEur } from "@/lib/engine/player-bio";
 import { trCountry, trLeague } from "@/lib/team-names";
+import { loadTeamSocial, loadTeamStanding } from "@/lib/extras";
+import { StandingsCard } from "@/components/standings-card";
+import { SocialFeed } from "@/components/social-feed";
 import type { GridStat, GridRow } from "@/lib/engine/player-grid";
 import { TZ } from "@/lib/dates";
 import { Card, CardContent } from "@/components/ui/card";
@@ -140,6 +143,16 @@ function ChartControls({
   );
 }
 
+// BSD taktik profili
+const PROFILE: Record<string, string> = {
+  attacking: "hücumcu",
+  balanced: "dengeli",
+  defensive: "savunmacı",
+  possession: "topa sahip olan",
+  counter: "kontra atak",
+  pressing: "önde baskı",
+};
+
 // Kulüp kartı: stadyum, teknik direktör, kadro değeri, yaş ortalaması (yalnızca bilinenler)
 function ClubCard({ data }: { data: NonNullable<Awaited<ReturnType<typeof loadTeamPage>>> }) {
   const { info, squad } = data;
@@ -152,7 +165,12 @@ function ClubCard({ data }: { data: NonNullable<Awaited<ReturnType<typeof loadTe
         .filter(Boolean)
         .join(" · "),
     });
-  if (info.managerName) facts.push({ label: "Teknik direktör", value: info.managerName });
+  if (info.managerName)
+    facts.push({
+      label: "Teknik direktör",
+      value: info.managerName,
+      sub: [info.managerFormation, info.managerProfile ? (PROFILE[info.managerProfile] ?? info.managerProfile) : null].filter(Boolean).join(" · ") || undefined,
+    });
   const value = formatEur(squad.valueEur);
   if (value) facts.push({ label: "Kadro değeri", value });
   if (squad.avgAge !== null) facts.push({ label: "Yaş ortalaması", value: fmt(squad.avgAge, 1) });
@@ -259,7 +277,7 @@ const RESULT_LABEL = { W: "G", D: "B", L: "M" } as const;
 export default async function TeamPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const teamId = Number((await params).id);
   const sp = await searchParams;
-  const data = await loadTeamPage(teamId);
+  const [data, standing, social] = await Promise.all([loadTeamPage(teamId), loadTeamStanding(teamId), loadTeamSocial(teamId)]);
   if (!data) notFound();
 
   const playersAvailable = data.playerStats.length > 0;
@@ -425,6 +443,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
       </header>
 
       <ClubCard data={data} />
+      {standing && <StandingsCard standing={standing} teamId={teamId} />}
       <SeasonTable rows={season} href={(id) => href({ t: String(id), last: SEASON, comp: "all" })} />
 
       {/* Sekmeler */}
@@ -727,6 +746,13 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
             )}
           </CardContent>
         </Card>
+      )}
+
+      {social.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="poster text-2xl">Son paylaşımlar</h2>
+          <SocialFeed items={social} />
+        </section>
       )}
     </main>
   );

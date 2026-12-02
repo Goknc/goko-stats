@@ -22,6 +22,8 @@ export interface TeamInfo {
   venueCapacity: number | null;
   venueBuiltYear: number | null;
   managerName: string | null;
+  managerFormation: string | null;
+  managerProfile: string | null;
 }
 
 // Kadro özeti: oyuncu profillerinden (currentTeamId), haftalık güncellenir
@@ -47,7 +49,7 @@ export async function loadTeamPage(teamId: number): Promise<TeamPageData | null>
     where: { id: teamId },
     select: {
       id: true, name: true, shortName: true, country: true, venueName: true, venueCity: true, venueCapacity: true,
-      venueBuiltYear: true, managerName: true,
+      venueBuiltYear: true, managerName: true, managerFormation: true, managerProfile: true,
     },
   });
   if (!row) return null;

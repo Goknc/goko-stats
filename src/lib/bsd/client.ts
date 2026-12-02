@@ -3,6 +3,7 @@
 import type {
   BsdPage, BsdLeague, BsdSeason, BsdEvent, BsdEventStats, BsdPlayerStats, BsdLineups,
   BsdPlayerProfile, BsdCareerSeason, BsdTransfer, BsdTeam, BsdVenue, BsdManager,
+  BsdStandings, BsdReferee, BsdEventMetadata, BsdSocialItem,
 } from "./types";
 
 const BASE_URL = "https://sports.bzzoiro.com/api/v2";
@@ -125,5 +126,13 @@ export const bsd = {
   // Hocanın en son (tarihçe en yeniden) maçı: aynı takıma bağlı birden fazla hoca dönünce hangisinin güncel olduğunu ayırmak için
   managerLatestMatch: async (managerId: number) =>
     (await bsdFetch<BsdPage<{ event_date: string }>>(`/managers/${managerId}/matches/`, { limit: 1 })).results[0]?.event_date ?? null,
+  standings: (leagueId: number) => bsdFetch<BsdStandings>(`/leagues/${leagueId}/standings/`),
+  referee: (refereeId: number) => bsdFetch<BsdReferee>(`/referees/${refereeId}/`),
+  eventMetadata: (eventId: number) => bsdFetch<BsdEventMetadata>(`/events/${eventId}/metadata/`),
+  // Sosyal paylaşımlar (tweet, video); tek sayfa, en yeniden eskiye
+  social: (params: { league_id?: number; type?: "tweet" | "video"; published_after?: string; account_verified?: boolean; limit?: number }) =>
+    bsdFetch<BsdPage<BsdSocialItem>>("/social/", { ...params, account_verified: params.account_verified === undefined ? undefined : String(params.account_verified) }),
+  teamSocial: (teamId: number, params: { type?: "tweet" | "video"; published_after?: string; limit?: number }) =>
+    bsdFetch<BsdPage<BsdSocialItem>>(`/teams/${teamId}/social/`, { ...params, account_verified: "true" }),
   playerTransfers: (playerId: number) => bsdFetch<{ player_id: number; transfers: BsdTransfer[] }>(`/players/${playerId}/transfers/`),
 };

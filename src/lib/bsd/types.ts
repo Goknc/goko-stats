@@ -36,6 +36,7 @@ export interface BsdEvent {
   away_score: number | null;
   home_score_ht: number | null;
   away_score_ht: number | null;
+  referee_id?: number | null;
 }
 
 export interface BsdTeamStats {
@@ -77,7 +78,61 @@ export interface BsdManager {
   id: number;
   name: string;
   current_team_id: number | null;
+  preferred_formation?: string | null;
+  tactical_profile?: string | null;
   stats_updated_at?: string | null;
+}
+
+export interface BsdStandingRow {
+  position: number;
+  team_id: number;
+  team_name: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  pts: number;
+  form?: string | null;
+  zone?: { key: string; label: string; type: string } | null;
+}
+
+export interface BsdStandings {
+  league_id: number;
+  season: { id: number; name: string; is_current: boolean } | null;
+  grouped: boolean;
+  standings?: BsdStandingRow[];
+  groups?: Record<string, BsdStandingRow[]>;
+}
+
+export interface BsdReferee {
+  id: number;
+  name: string;
+  country: string | null;
+  matches: number | null;
+  avg_yellow_per_match: number | null;
+  avg_red_per_match: number | null;
+  avg_goals_per_match: number | null;
+  avg_fouls_per_match: number | null;
+  career_games: number | null;
+}
+
+export interface BsdEventMetadata {
+  event_id: number;
+  funfacts?: { type_id: number; sentence: string }[] | null;
+}
+
+export interface BsdSocialItem {
+  id: number;
+  type: string;
+  url: string;
+  text: string | null;
+  title: string | null;
+  thumbnail: string | null;
+  account: { handle: string; name: string; verified: boolean } | null;
+  published_at: string;
+  linked: { teams?: { id: number }[]; events?: { id: number }[] } | null;
 }
 
 export interface BsdEventStats {

@@ -31,6 +31,8 @@ import { predictMatch } from "@/lib/prediction";
 import { PlayerBoard } from "@/components/player-board";
 import { loadPlayerBoard } from "@/lib/player-board";
 import { isNationalTeamLeague } from "@/lib/engine/leagues";
+import { loadMatchExtras, loadMatchSocial } from "@/lib/extras";
+import { FunFactsCard, MatchSocialCard, RefereeCard } from "@/components/match-info-cards";
 
 export const dynamic = "force-dynamic";
 
@@ -116,7 +118,7 @@ export default async function MatchDetailPage({
   };
 
   const generalForm = sample.teamMode === "all";
-  const [match, h2h, prediction, h2hPlayers, board] = await Promise.all([
+  const [match, h2h, prediction, h2hPlayers, board, extras, social] = await Promise.all([
     prisma.match.findUnique({
       where: { id: a.matchId },
       include: {
@@ -132,6 +134,8 @@ export default async function MatchDetailPage({
     predictMatch(a.matchId),
     a.playerStatsEnabled ? loadH2HPlayers(a.homeTeam.id, a.awayTeam.id, a.eventDate) : null,
     a.playerStatsEnabled ? loadPlayerBoard(a.squads, a.eventDate) : [],
+    loadMatchExtras(a.matchId),
+    loadMatchSocial(a.matchId),
   ]);
   const finished = match?.status === "finished";
   // Çevirisi olmayan ham durum kodları (1st_half gibi) gösterilmez
@@ -249,6 +253,15 @@ export default async function MatchDetailPage({
           awayName={a.awayTeam.name}
         />
       )}
+
+      {/* Hakem ve maç öncesi notlar: geniş ekranda yan yana */}
+      {(extras.referee || extras.funFacts.length > 0) && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {extras.referee && <RefereeCard referee={extras.referee} />}
+          {extras.funFacts.length > 0 && <FunFactsCard facts={extras.funFacts} />}
+        </div>
+      )}
+      <MatchSocialCard items={social} />
 
       {/* Öne çıkan trendler: her trend bir photocard; takım trendlerinde iki karne alt alta ve birlikte kayar */}
       <section id="trendler" className="scroll-mt-36">

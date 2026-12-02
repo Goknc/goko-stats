@@ -81,6 +81,8 @@ model Team {
   venueBuiltYear Int?
   managerId      Int?
   managerName    String?
+  managerFormation String? // hocanın tercih ettiği diziliş (4-2-3-1)
+  managerProfile   String? // BSD taktik profili: attacking, balanced, defensive...
   infoSyncedAt   DateTime?
 
   homeMatches Match[]           @relation("HomeTeam")
@@ -145,6 +147,9 @@ model Match {
   awayScoreHt     Int?
   detailsSyncedAt DateTime? // stats, player-stats, lineups çekildiği zaman
   teamExtrasAt    DateTime? // takım istatistiğinin ek alanları (topla oynama, xG, pas...) çekildiği zaman
+  refereeId       Int? // BSD hakem id'si (referees tablosunda olmayabilir)
+  funFacts        Json? // maç öncesi ilginç bilgiler (BSD metadata, İngilizce cümleler)
+  metadataSyncedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   scoresOnly      Boolean   @default(false) // yalnızca skor arşivi; sync-details dokunmaz
@@ -350,4 +355,65 @@ model SyncRun {
   error        String?
 
   @@map("sync_runs")
+}
+
+// Puan durumu: takip edilen liglerin güncel sezonu, günlük sync-standings
+model Standing {
+  id        Int      @id @default(autoincrement())
+  leagueId  Int
+  seasonId  Int
+  teamId    Int
+  teamName  String
+  groupName String   @default("") // gruplu turnuvalarda grup adı
+  position  Int
+  played    Int
+  won       Int
+  drawn     Int
+  lost      Int
+  gf        Int
+  ga        Int
+  pts       Int
+  form      String? // son maçlar, en eskiden yeniye: WDLWW
+  zone      String? // Champions League, Relegation...
+  zoneType  String? // qualification, relegation
+  updatedAt DateTime @updatedAt
+
+  @@unique([seasonId, groupName, teamId])
+  @@index([teamId])
+  @@map("standings")
+}
+
+// Hakemler ve kart ortalamaları (BSD /referees), yaklaşan maçların hakemleri için
+model Referee {
+  id           Int      @id // BSD hakem id'si
+  name         String
+  country      String?
+  matches      Int?
+  avgYellow    Float?
+  avgRed       Float?
+  avgFouls     Float?
+  avgGoals     Float?
+  careerGames  Int?
+  syncedAt     DateTime
+
+  @@map("referees")
+}
+
+// Sosyal paylaşımlar: kulüp tweetleri ve maç özet videoları (BSD /social)
+model SocialPost {
+  id          Int      @id // BSD id
+  type        String // tweet, video
+  url         String
+  text        String
+  title       String?
+  thumbnail   String?
+  account     String // görünen ad
+  handle      String
+  verified    Boolean  @default(false)
+  publishedAt DateTime
+  teamIds     Int[]
+  eventIds    Int[]
+
+  @@index([publishedAt])
+  @@map("social_posts")
 }

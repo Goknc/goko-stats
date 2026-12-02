@@ -16,6 +16,9 @@
     "sync:players": "tsx scripts/sync-player-profiles.ts --career 800",
     "sync:team-extras": "tsx scripts/sync-team-extras.ts --limit 1000",
     "sync:team-info": "tsx scripts/sync-team-info.ts --limit 300",
+    "sync:standings": "tsx scripts/sync-standings.ts",
+    "sync:match-extras": "tsx scripts/sync-match-extras.ts --hours 48",
+    "sync:social": "tsx scripts/sync-social.ts --days 2",
     "sync:careers": "tsx scripts/sync-player-profiles.ts --skip-profiles --career 1200",
     "test:e2e": "next build && playwright test",
     "test:e2e:dev": "playwright test"

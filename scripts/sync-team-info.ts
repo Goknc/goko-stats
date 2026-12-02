@@ -54,6 +54,8 @@ runJob("team-info", async () => {
           venueBuiltYear: venue?.built_year ?? null,
           managerId: manager?.id ?? null,
           managerName: manager?.name ?? null,
+          managerFormation: manager?.preferred_formation || null,
+          managerProfile: manager?.tactical_profile || null,
           infoSyncedAt: new Date(),
         },
       });

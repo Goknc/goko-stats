@@ -64,6 +64,8 @@ runJob("matches", async () => {
         awayScore: e.away_score,
         homeScoreHt: e.home_score_ht,
         awayScoreHt: e.away_score_ht,
+        // Hakem çoğu zaman maça birkaç gün kala atanır; gelmediyse eldekini silme
+        ...(e.referee_id ? { refereeId: e.referee_id } : {}),
       };
       // scoresOnly yalnızca oluştururken yazılır, güncellemede dokunulmaz
       await prisma.match.upsert({ where: { id: e.id }, update: data, create: { id: e.id, ...data, scoresOnly } });
