@@ -1,8 +1,11 @@
 // src/app/matches/[id]/page.tsx
 // Maç detayı: skor, maç istatistikleri, öne çıkan trendler, skor tahmini, aralarındaki maçlar, takım karneleri,
 // sahaya dizilmiş kadrolar (oyuncu başına son maç kutucukları) ve oyuncu eşik tablosu.
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/json-ld";
+import { absoluteUrl } from "@/lib/site";
 import { analysisOptions, DEFAULT_SAMPLE, sampleFromParams, sampleParams, type SampleSettings } from "@/lib/app-settings";
 import { SampleBar } from "@/components/sample-bar";
 import { analyzeMatch, type RateSummary } from "@/lib/analysis";
@@ -33,20 +36,37 @@ import { loadPlayerBoard } from "@/lib/player-board";
 import { isNationalTeamLeague } from "@/lib/engine/leagues";
 import { loadMatchExtras, loadMatchSocial } from "@/lib/extras";
 import { FunFactsCard, MatchSocialCard, RefereeCard } from "@/components/match-info-cards";
+import { loadMatchInsights, startersForModel } from "@/lib/match-insights";
+import { MatchInsightsCard } from "@/components/match-insights-card";
 
 export const dynamic = "force-dynamic";
 
-// Sekme başlığı: "Tottenham Hotspur – Coventry City" (bittiyse skorla)
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+// Sekme başlığı: "Tottenham Hotspur – Coventry City" (bittiyse skorla); açıklama arama sonuçları ve paylaşımlar için
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  if (!/^\d+$/.test(id)) return { title: { absolute: "Maç bulunamadı · Gokostats" } };
+  const missing = { title: { absolute: "Maç bulunamadı · Gokostats" }, robots: { index: false } };
+  if (!/^\d+$/.test(id)) return missing;
   const m = await prisma.match.findUnique({
     where: { id: Number(id) },
-    select: { status: true, homeScore: true, awayScore: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
+    select: {
+      status: true, eventDate: true, homeScore: true, awayScore: true,
+      league: { select: { name: true } }, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } },
+    },
   });
-  if (!m) return { title: { absolute: "Maç bulunamadı · Gokostats" } };
-  const score = m.status === "finished" ? ` ${m.homeScore}-${m.awayScore} ` : " – ";
-  return { title: { absolute: `${m.homeTeam.name}${score}${m.awayTeam.name} · Gokostats` } };
+  if (!m) return missing;
+  const finished = m.status === "finished";
+  const score = finished ? ` ${m.homeScore}-${m.awayScore} ` : " – ";
+  const title = `${m.homeTeam.name}${score}${m.awayTeam.name}`;
+  const day = m.eventDate.toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" });
+  const description = finished
+    ? `${m.homeTeam.name} ${m.homeScore}-${m.awayScore} ${m.awayTeam.name} (${m.league.name}, ${day}): maç istatistikleri, oyuncu performansları, form ve aralarındaki maçlar.`
+    : `${m.homeTeam.name} – ${m.awayTeam.name} maç analizi (${m.league.name}, ${day}): skor tahmini, gol ve asist olasılıkları, form, trendler, kadrolar ve aralarındaki maçlar.`;
+  return {
+    title: { absolute: `${title} · Gokostats` },
+    description,
+    alternates: { canonical: `/matches/${id}` },
+    openGraph: { title, description, url: `/matches/${id}`, type: "article" },
+  };
 }
 
 const formatDateTime = (d: Date) =>
@@ -82,6 +102,7 @@ function RateLine({ label, s, slots, show = "score" }: { label: React.ReactNode;
 // Sayfa içi atlama menüsü
 const SECTIONS = [
   { id: "trendler", label: "Trendler" },
+  { id: "icgoruler", label: "İçgörüler" },
   { id: "tahmin", label: "Skor tahmini" },
   { id: "aralarinda", label: "Aralarında" },
   { id: "takimlar", label: "Takımlar" },
@@ -118,7 +139,15 @@ export default async function MatchDetailPage({
   };
 
   const generalForm = sample.teamMode === "all";
-  const [match, h2h, prediction, h2hPlayers, board, extras, social] = await Promise.all([
+  // Skor tahmini ilk 11'leri (kesin ya da tahmini) hesaba katar; oyuncu içgörüleri tahminin gol beklentisini kullanır
+  const predictionAndInsights = predictMatch(a.matchId, { starters: startersForModel(a) }).then(async (p) => ({
+    prediction: p,
+    insights: await loadMatchInsights(a, p).catch((e) => {
+      console.error("Maç içgörüleri hesaplanamadı", e);
+      return null;
+    }),
+  }));
+  const [match, h2h, { prediction, insights }, h2hPlayers, board, extras, social] = await Promise.all([
     prisma.match.findUnique({
       where: { id: a.matchId },
       include: {
@@ -131,7 +160,7 @@ export default async function MatchDetailPage({
       },
     }),
     loadHeadToHead(a.homeTeam.id, a.awayTeam.id, a.eventDate, h2hFilter),
-    predictMatch(a.matchId),
+    predictionAndInsights,
     a.playerStatsEnabled ? loadH2HPlayers(a.homeTeam.id, a.awayTeam.id, a.eventDate) : null,
     a.playerStatsEnabled ? loadPlayerBoard(a.squads, a.eventDate) : [],
     loadMatchExtras(a.matchId),
@@ -192,6 +221,24 @@ export default async function MatchDetailPage({
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-9 px-4 py-8 sm:px-8 sm:py-10">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "SportsEvent",
+          name: `${a.homeTeam.name} – ${a.awayTeam.name}`,
+          sport: "Soccer",
+          startDate: a.eventDate.toISOString(),
+          url: absoluteUrl(`/matches/${a.matchId}`),
+          eventStatus: match?.status === "postponed" ? "https://schema.org/EventPostponed" : "https://schema.org/EventScheduled",
+          superEvent: { "@type": "SportsOrganization", name: a.leagueName },
+          homeTeam: { "@type": "SportsTeam", name: a.homeTeam.name, url: absoluteUrl(`/teams/${a.homeTeam.id}`) },
+          awayTeam: { "@type": "SportsTeam", name: a.awayTeam.name, url: absoluteUrl(`/teams/${a.awayTeam.id}`) },
+          competitor: [
+            { "@type": "SportsTeam", name: a.homeTeam.name },
+            { "@type": "SportsTeam", name: a.awayTeam.name },
+          ],
+        }}
+      />
       <Link href={`/?date=${matchDayKey(a.eventDate)}`} className="pop inline-block rounded-full bg-[var(--yellow)] px-4 py-1.5 text-sm font-bold">
         ← Maç listesi
       </Link>
@@ -229,7 +276,7 @@ export default async function MatchDetailPage({
       {/* Atlama menüsü + analiz ayarı */}
       <div className="space-y-4">
         <nav className="flex flex-wrap gap-2" aria-label="Bölümler">
-          {SECTIONS.filter((x) => (x.id !== "tahmin" || prediction) && (x.id !== "kadrolar" || hasSquad) && (x.id !== "tablo" || board.length > 0)).map((x, i) => (
+          {SECTIONS.filter((x) => (x.id !== "tahmin" || prediction) && (x.id !== "icgoruler" || insights) && (x.id !== "kadrolar" || hasSquad) && (x.id !== "tablo" || board.length > 0)).map((x, i) => (
             <a
               key={x.id}
               href={`#${x.id}`}
@@ -330,6 +377,13 @@ export default async function MatchDetailPage({
           </CardContent>
         </Card>
       </section>
+
+      {/* Maç içgörüleri: oyuncu gol / asist olasılıkları, eksikler */}
+      {insights && (
+        <section id="icgoruler" className="scroll-mt-36">
+          <MatchInsightsCard insights={insights} />
+        </section>
+      )}
 
       {/* Skor tahmini ve aralarındaki maçlar: geniş ekranda yan yana */}
       <div className="grid items-start gap-9 2xl:grid-cols-2">

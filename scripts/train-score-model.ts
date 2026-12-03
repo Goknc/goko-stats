@@ -6,9 +6,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { prisma } from "../src/lib/prisma";
 import { predictMatch } from "../src/lib/prediction";
-import { canonicalLeagueId } from "../src/lib/engine/leagues";
+import { loadPlayedMatches, startersOf } from "../src/lib/score-model-data";
 import {
-  FeatureState, FEATURE_NAMES, fitPoisson, fitRho, predictLambda, scoreProb, type PlayedMatch, type PoissonModel, type SavedScoreModel,
+  FeatureState, FEATURE_NAMES, fitPoisson, fitRho, predictLambda, scoreProb, type PlayedMatch, type SavedScoreModel,
 } from "../src/lib/engine/score-model";
 
 function arg(name: string): string | undefined {
@@ -20,6 +20,8 @@ const to = new Date(`${arg("to") ?? new Date().toISOString().slice(0, 10)}T00:00
 const withBaseline = !process.argv.includes("--no-baseline");
 const MIN_GAMES = 5; // iki takımın da en az bu kadar geçmiş maçı olmalı
 const TRAIN_FROM = new Date("2024-01-01T00:00:00Z"); // öncesi yalnızca ısınma
+const PLAYERS_FROM = new Date("2024-06-01T00:00:00Z"); // oyuncu satırları (xG, kadro gücü) bu tarihten
+const V1 = 20; // eski özellik seti: ilk 20 özellik (oyuncu verisi yok)
 
 // Bir maçın skor dağılımından ölçüler
 interface Dist { home: number; draw: number; away: number; over25: number; btts: number; top: { h: number; a: number; p: number }[] }
@@ -79,29 +81,14 @@ class Metrics {
 
 async function main() {
   const started = Date.now();
-  const raw = await prisma.match.findMany({
-    where: { status: "finished", homeScore: { not: null }, awayScore: { not: null }, eventDate: { lt: to } },
-    select: {
-      id: true, leagueId: true, eventDate: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true,
-      teamStats: { where: { period: "FULL" }, select: { isHome: true, shotsTotal: true, shotsOnTarget: true } },
-    },
-    orderBy: { eventDate: "asc" },
-  });
-  const matches: PlayedMatch[] = raw.map((m) => {
-    const h = m.teamStats.find((s) => s.isHome);
-    const a = m.teamStats.find((s) => !s.isHome);
-    return {
-      id: m.id, leagueId: canonicalLeagueId(m.leagueId), eventDate: m.eventDate, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId,
-      homeScore: m.homeScore!, awayScore: m.awayScore!,
-      homeShots: h?.shotsTotal ?? null, awayShots: a?.shotsTotal ?? null, homeSot: h?.shotsOnTarget ?? null, awaySot: a?.shotsOnTarget ?? null,
-    };
-  });
-  console.log(`${matches.length} maç yüklendi`);
+  const matches: PlayedMatch[] = await loadPlayedMatches(to, PLAYERS_FROM);
+  console.log(`${matches.length} maç yüklendi (${matches.filter((m) => m.lines?.length).length} maçta oyuncu verisi)`);
 
   // Tarih sırasıyla oynat: önce özellik, sonra güncelle (aynı gün maçları birbirini görmesin diye gün gün)
   const state = new FeatureState();
-  type Sample = { m: PlayedMatch; home: number[]; away: number[] };
-  const train: Sample[] = [];
+  type Sample = { m: PlayedMatch; home: number[]; away: number[]; squadKnown: boolean };
+  const trainAll: Sample[] = [];
+  const train = trainAll;
   const test: Sample[] = [];
   let i = 0;
   while (i < matches.length) {
@@ -112,7 +99,7 @@ async function main() {
     for (const m of batch) {
       if (m.eventDate < TRAIN_FROM) continue;
       if (state.gamesOf(m.homeTeamId) < MIN_GAMES || state.gamesOf(m.awayTeamId) < MIN_GAMES) continue;
-      const f = state.features(m);
+      const f = state.features(m, startersOf(m));
       (m.eventDate < split ? train : test).push({ m, ...f });
     }
     for (const m of batch) state.update(m);
@@ -120,39 +107,68 @@ async function main() {
   }
   console.log(`eğitim ${train.length} · test ${test.length} maç`);
 
-  // Eğit
-  const X = train.flatMap((s) => [s.home, s.away]);
-  const y = train.flatMap((s) => [s.m.homeScore, s.m.awayScore]);
-  let best: { l2: number; model: PoissonModel; ll: number } | null = null;
-  // Düzenleme gücü: eğitimin son %15'i doğrulama
-  const cut = Math.floor(train.length * 0.85);
-  for (const l2 of [1, 10, 100, 300, 1000, 3000]) {
-    const model = fitPoisson(train.slice(0, cut).flatMap((s) => [s.home, s.away]), train.slice(0, cut).flatMap((s) => [s.m.homeScore, s.m.awayScore]), l2);
-    let ll = 0;
-    for (const s of train.slice(cut)) {
-      const lh = predictLambda(model, s.home);
-      const la = predictLambda(model, s.away);
-      ll += -Math.log(scoreProb(Math.min(s.m.homeScore, 10), Math.min(s.m.awayScore, 10), lh, la, 0) + 1e-12);
+  // Eğit: özellik sayısı d (v1 = ilk 20, v2 = hepsi)
+  const isKnown = (s: Sample) => s.squadKnown;
+  const fitFor = (d: number, train: Sample[] = trainAll) => {
+    const cut = Math.floor(train.length * 0.85); // düzenleme gücü: eğitimin son %15'i doğrulama
+    const sl = (x: number[]) => x.slice(0, d);
+    let best: { l2: number; ll: number } | null = null;
+    for (const l2 of [1, 10, 100, 300, 1000, 3000]) {
+      const part = train.slice(0, cut);
+      const m = fitPoisson(part.flatMap((s) => [sl(s.home), sl(s.away)]), part.flatMap((s) => [s.m.homeScore, s.m.awayScore]), l2);
+      let ll = 0;
+      for (const s of train.slice(cut)) {
+        const lh = predictLambda(m, sl(s.home));
+        const la = predictLambda(m, sl(s.away));
+        ll += -Math.log(scoreProb(Math.min(s.m.homeScore, 10), Math.min(s.m.awayScore, 10), lh, la, 0) + 1e-12);
+      }
+      console.log(`[${d} özellik] l2=${l2} doğrulama skor log-loss ${(ll / (train.length - cut)).toFixed(4)}`);
+      if (!best || ll < best.ll) best = { l2, ll };
     }
-    console.log(`l2=${l2} doğrulama skor log-loss ${(ll / (train.length - cut)).toFixed(4)}`);
-    if (!best || ll < best.ll) best = { l2, model, ll };
-  }
-  const model = fitPoisson(X, y, best!.l2);
-  const lam = (s: Sample) => ({ lh: predictLambda(model, s.home), la: predictLambda(model, s.away) });
-  const rho = fitRho(train.map((s) => ({ ...lam(s), h: s.m.homeScore, a: s.m.awayScore })));
-  console.log(`seçilen l2=${best!.l2}, Dixon–Coles ρ=${rho}`);
+    const model = fitPoisson(train.flatMap((s) => [sl(s.home), sl(s.away)]), train.flatMap((s) => [s.m.homeScore, s.m.awayScore]), best!.l2);
+    const lam = (s: Sample) => ({ lh: predictLambda(model, s.home), la: predictLambda(model, s.away) });
+    const rho = fitRho(train.map((s) => ({ ...lam(s), h: s.m.homeScore, a: s.m.awayScore })));
+    return { model, lam, rho, l2: best!.l2 };
+  };
+  const v1 = fitFor(V1);
+  const v2 = fitFor(FEATURE_NAMES.length);
+  // Uzman model: iki takımın da ilk 11'i bilinen maçlar (kadro gücünün etkisi burada belirgin)
+  const sq = fitFor(FEATURE_NAMES.length, train.filter(isKnown));
+  const { model, lam, rho, l2 } = v2;
+  const best = { l2 };
+  console.log(`v2: l2=${l2}, Dixon–Coles ρ=${rho} · v1: l2=${v1.l2}, ρ=${v1.rho}`);
 
   // Test
+  const mSquad = new Metrics(); // kadro bilinen maçlarda uzman, diğerlerinde genel v2 (sitedeki kural)
+  const mSquadKnown = new Metrics();
+  const mBlendKnown = new Metrics(); // genel v2 ile uzmanın beklenen gollerinin geometrik ortalaması
   const mNew = new Metrics();
   const mNewNoDc = new Metrics();
+  const mV1 = new Metrics();
+  const mV1Known = new Metrics(); // iki takımın da kadrosu bilinen maçlar
+  const mNewKnown = new Metrics();
   const mOld = new Metrics();
-  const mOldSame = new Metrics(); // yeni modelin de tahmin ettiği aynı maçlar
-  const mNewSame = new Metrics();
+  const mNewSame = new Metrics(); // eski Poisson modelinin de tahmin ettiği aynı maçlar
   for (const [k, s] of test.entries()) {
     const { lh, la } = lam(s);
     const dNew = dist((h, a) => scoreProb(h, a, lh, la, rho));
     mNew.add(dNew, s.m.homeScore, s.m.awayScore);
     mNewNoDc.add(dist((h, a) => scoreProb(h, a, lh, la, 0)), s.m.homeScore, s.m.awayScore);
+    const o = v1.lam(s);
+    const dV1 = dist((h, a) => scoreProb(h, a, o.lh, o.la, v1.rho));
+    mV1.add(dV1, s.m.homeScore, s.m.awayScore);
+    if (isKnown(s)) {
+      const q = sq.lam(s);
+      const dSq = dist((h, a) => scoreProb(h, a, q.lh, q.la, sq.rho));
+      mV1Known.add(dV1, s.m.homeScore, s.m.awayScore);
+      mNewKnown.add(dNew, s.m.homeScore, s.m.awayScore);
+      mSquadKnown.add(dSq, s.m.homeScore, s.m.awayScore);
+      const bh = Math.sqrt(q.lh * lh);
+      const ba = Math.sqrt(q.la * la);
+      const dBl = dist((h, a) => scoreProb(h, a, bh, ba, (sq.rho + rho) / 2));
+      mBlendKnown.add(dBl, s.m.homeScore, s.m.awayScore);
+      mSquad.add(dBl, s.m.homeScore, s.m.awayScore);
+    } else mSquad.add(dNew, s.m.homeScore, s.m.awayScore);
     if (withBaseline) {
       const old = await predictMatch(s.m.id, { model: "poisson" });
       if (old) {
@@ -163,18 +179,19 @@ async function main() {
       if ((k + 1) % 1000 === 0) console.log(`test ${k + 1}/${test.length}`);
     }
   }
-  void mOldSame;
 
   // Rapor
   const L: string[] = [
     `# Skor modeli: eğitilmiş model vs mevcut model`, ``,
     `Eğitim: 2024-01 → ${split.toISOString().slice(0, 10)} (${train.length} maç) · Test: ${split.toISOString().slice(0, 10)} → ${to.toISOString().slice(0, 10)} (${test.length} maç, model bu maçları hiç görmedi)`,
-    `Düzenleme l2=${best!.l2} · Dixon–Coles ρ=${rho} · ${new Date().toLocaleString("tr-TR")}`, ``,
+    `Düzenleme l2=${best.l2} · Dixon–Coles ρ=${rho} · ${new Date().toLocaleString("tr-TR")}`, ``,
     `↓ = düşük olan iyi. Log-loss ve Brier olasılıkların ne kadar doğru olduğunu ölçer (yalnızca "tuttu mu" değil, "ne kadar emin" de).`, ``,
   ];
-  const cols: [string, Metrics][] = withBaseline
-    ? [["Mevcut model", mOld], ["Yeni model", mNewSame], ["Yeni (ρ yok)", mNewNoDc]]
-    : [["Yeni model", mNew], ["Yeni (ρ yok)", mNewNoDc]];
+  const cols: [string, Metrics][] = [
+    ["v1 (oyuncu verisiz)", mV1], ["v2 (xG + kadro)", mNew], ["v2 + harman", mSquad],
+    ["v1 · kadro bilinen", mV1Known], ["v2 · kadro bilinen", mNewKnown], ["uzman · kadro bilinen", mSquadKnown], ["harman · kadro bilinen", mBlendKnown],
+    ...(withBaseline ? ([["Poisson", mOld], ["v2 · Poisson'un maçları", mNewSame]] as [string, Metrics][]) : []),
+  ];
   L.push(`| Ölçü | ${cols.map((c) => `${c[0]} (${c[1].n})`).join(" | ")} |`, `| --- | ${cols.map(() => "---").join(" | ")} |`);
   const keys = Object.keys(cols[0][1].rows()) as (keyof ReturnType<Metrics["rows"]>)[];
   for (const k of keys) L.push(`| ${k} | ${cols.map((c) => c[1].rows()[k]).join(" | ")} |`);
@@ -186,18 +203,24 @@ async function main() {
   // --save: testten sonra TÜM maçlarla yeniden eğit, sitenin kullandığı dosyaya yaz
   if (process.argv.includes("--save")) {
     const all = [...train, ...test];
-    const finalModel = fitPoisson(all.flatMap((s) => [s.home, s.away]), all.flatMap((s) => [s.m.homeScore, s.m.awayScore]), best!.l2);
+    const finalModel = fitPoisson(all.flatMap((s) => [s.home, s.away]), all.flatMap((s) => [s.m.homeScore, s.m.awayScore]), best.l2);
     const finalRho = fitRho(all.map((s) => ({ lh: predictLambda(finalModel, s.home), la: predictLambda(finalModel, s.away), h: s.m.homeScore, a: s.m.awayScore })));
-    const saved: SavedScoreModel = { trainedAt: new Date().toISOString(), trainedOn: all.length, features: FEATURE_NAMES, model: finalModel, rho: finalRho };
+    const known = all.filter(isKnown);
+    const squadModel = fitPoisson(known.flatMap((s) => [s.home, s.away]), known.flatMap((s) => [s.m.homeScore, s.m.awayScore]), sq.l2);
+    const squadRho = fitRho(known.map((s) => ({ lh: predictLambda(squadModel, s.home), la: predictLambda(squadModel, s.away), h: s.m.homeScore, a: s.m.awayScore })));
+    const saved: SavedScoreModel = {
+      version: 2, trainedAt: new Date().toISOString(), trainedOn: all.length, features: FEATURE_NAMES, model: finalModel, rho: finalRho,
+      squad: { trainedOn: known.length, model: squadModel, rho: squadRho },
+    };
     writeFileSync("src/lib/score-model.json", JSON.stringify(saved, null, 2));
-    L.push(``, `Site modeli kaydedildi: src/lib/score-model.json (${all.length} maç, ρ=${finalRho})`);
+    L.push(``, `Site modeli kaydedildi: src/lib/score-model.json (${all.length} maç, ρ=${finalRho}; uzman ${known.length} maç, ρ=${squadRho})`);
   }
 
   const report = L.join("\n");
   mkdirSync("reports", { recursive: true });
   const file = `reports/score-model-${split.toISOString().slice(0, 10)}.md`;
   writeFileSync(file, report);
-  writeFileSync(`reports/score-model-${split.toISOString().slice(0, 10)}.json`, JSON.stringify({ features: FEATURE_NAMES, model, rho, l2: best!.l2 }, null, 2));
+  writeFileSync(`reports/score-model-${split.toISOString().slice(0, 10)}.json`, JSON.stringify({ features: FEATURE_NAMES, model, rho, l2: best.l2 }, null, 2));
   console.log(report);
   console.log(`\nRapor: ${file} · ${((Date.now() - started) / 60000).toFixed(1)} dk`);
 }

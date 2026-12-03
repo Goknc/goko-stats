@@ -2,8 +2,11 @@
 // Oyuncu sayfası: profil, seriler, sezon özeti, öne çıkan özellikler (maç maç sayılarla), detaylı istatistikler,
 // istatistik grafiği ve maç maç kayıt.
 // Filtreler adres satırında: ?venue=home&comp=league&last=20&stat=shotsTotal&line=2.5
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/json-ld";
+import { absoluteUrl } from "@/lib/site";
 import { loadPlayerPage, type PlayerPageGame } from "@/lib/player-page";
 import { CareerCard, TransfersCard } from "@/components/career-sections";
 import { trCountry, trTeam } from "@/lib/team-names";
@@ -149,10 +152,14 @@ const gameLabel = (g: PlayerPageGame) =>
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const data = await loadPlayerPage(Number((await params).id));
+  if (!data) return { title: { absolute: "Oyuncu bulunamadı · Gokostats" }, robots: { index: false } };
+  const description = `${data.player.name}${data.team ? ` (${data.team.name})` : ""} son maç istatistikleri: gol, asist, xG, şut, pas, ikili mücadele, kart, kariyer ve transferler.`;
   return {
-    title: { absolute: `${data?.player.name ?? "Oyuncu bulunamadı"} · Gokostats` },
-    description: data ? `${data.player.name} son maç istatistikleri: gol, asist, şut, pas, ikili mücadele, kart.` : undefined,
-  };
+    title: { absolute: `${data.player.name} istatistikleri · Gokostats` },
+    description,
+    alternates: { canonical: `/players/${data.player.id}` },
+    openGraph: { title: `${data.player.name} istatistikleri`, description, url: `/players/${data.player.id}`, type: "profile" },
+  } satisfies Metadata;
 }
 
 function Tile({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
@@ -352,6 +359,19 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-9 px-4 py-8 sm:px-8 sm:py-12">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Person",
+          name: data.player.name,
+          url: absoluteUrl(`/players/${data.player.id}`),
+          jobTitle: "Futbolcu",
+          ...(profile.nationality ? { nationality: profile.nationality } : {}),
+          ...(profile.dateOfBirth ? { birthDate: profile.dateOfBirth.toISOString().slice(0, 10) } : {}),
+          ...(profile.heightCm ? { height: `${profile.heightCm} cm` } : {}),
+          ...(data.team ? { affiliation: { "@type": "SportsTeam", name: data.team.name, url: absoluteUrl(`/teams/${data.team.id}`) } } : {}),
+        }}
+      />
       {/* Başlık */}
       <header className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
@@ -404,20 +424,26 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
               )}
             </div>
           </div>
-          {data.nextMatch && (
-            <Link
-              href={`/matches/${data.nextMatch.id}`}
-              className="pop rotate-1 rounded-2xl bg-[var(--yellow)] px-5 py-3"
-            >
-              <div className="marker text-xl leading-none">Sıradaki maç →</div>
-              <div className="text-lg font-extrabold">
-                {data.nextMatch.homeName} – {data.nextMatch.awayName}
-              </div>
-              <div className="text-sm font-semibold">
-                {data.nextMatch.eventDate.toLocaleString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
-              </div>
+          <div className="flex flex-wrap items-end gap-3">
+            {data.nextMatch && (
+              <Link
+                href={`/matches/${data.nextMatch.id}`}
+                className="pop rotate-1 rounded-2xl bg-[var(--yellow)] px-5 py-3"
+              >
+                <div className="marker text-xl leading-none">Sıradaki maç →</div>
+                <div className="text-lg font-extrabold">
+                  {data.nextMatch.homeName} – {data.nextMatch.awayName}
+                </div>
+                <div className="text-sm font-semibold">
+                  {data.nextMatch.eventDate.toLocaleString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
+                </div>
+              </Link>
+            )}
+            <Link href={`/compare/players?a=${data.player.id}`} className="pop -rotate-1 rounded-2xl bg-white px-5 py-3">
+              <div className="marker text-xl leading-none">Karşılaştır →</div>
+              <div className="text-sm font-semibold">Başka bir oyuncuyla yan yana</div>
             </Link>
-          )}
+          </div>
         </div>
         {kingBadges.length > 0 && (
           <section>

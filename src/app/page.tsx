@@ -15,7 +15,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { absolute: "Maçlar · Gokostats" } };
+export const metadata = {
+  title: { absolute: "Günün maçları ve istatistikleri · Gokostats" },
+  description: "Günün futbol maçları: canlı skorlar, maç öncesi istatistikler, skor tahminleri ve takım trendleri. Takip edilen bütün liglerde.",
+  alternates: { canonical: "/" },
+};
 
 type ListMatch = Prisma.MatchGetPayload<{ include: { league: true; homeTeam: true; awayTeam: true } }>;
 

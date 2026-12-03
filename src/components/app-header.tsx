@@ -8,15 +8,18 @@ import { todayTR } from "@/lib/dates";
 import { DatePicker } from "@/components/date-picker";
 import { SearchBox } from "@/components/search-box";
 import { Logo } from "@/components/logo";
+import { LanguageSwitch } from "@/components/language-switch";
+import { useI18n } from "@/i18n/client";
+import type { Dictionary } from "@/i18n/dictionaries";
 import { cn } from "@/lib/utils";
 
 // Siyah üst çubuk, poster harfli logo, hap sekmeler (seçili sarı ve eğik), altında renkli kayan şerit (ticker)
 
-const NAV = [
-  { href: "/", label: "Maçlar" },
-  { href: "/trends", label: "Trendler" },
-  { href: "/kings", label: "Krallık" },
-  { href: "/compare", label: "Karşılaştır" },
+const NAV: { href: string; key: keyof Dictionary["nav"] }[] = [
+  { href: "/", key: "matches" },
+  { href: "/trends", key: "trends" },
+  { href: "/kings", key: "kings" },
+  { href: "/compare", key: "compare" },
 ];
 
 // Tarihe bağlı sayfalar (tarih seçici bunlarda görünür, sekme bağlantıları seçili günü taşır)
@@ -27,6 +30,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
   const params = useSearchParams();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useI18n();
 
   const date = params.get("date") ?? todayTR();
   const onMatchPage = pathname.startsWith("/matches/");
@@ -46,7 +50,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-20 bg-foreground text-white">
       <div className="mx-auto flex max-w-[92rem] items-center gap-x-2 px-3 py-2.5 sm:gap-x-6 sm:px-8">
-        <Link href={hrefOf("/")} aria-label="Gokostats ana sayfa">
+        <Link href={hrefOf("/")} aria-label={t.header.home}>
           <Logo />
         </Link>
 
@@ -63,7 +67,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
                   : "border-white/40 text-white hover:-rotate-1 hover:border-white hover:bg-white hover:text-foreground",
               )}
             >
-              {item.label}
+              {t.nav[item.key]}
             </Link>
           ))}
         </nav>
@@ -75,7 +79,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
           {/* Mobil menü düğmesi */}
           <button
             onClick={() => setMenuOpen((o) => !o)}
-            aria-label={menuOpen ? "Menüyü kapat" : "Menüyü aç"}
+            aria-label={menuOpen ? t.header.closeMenu : t.header.openMenu}
             aria-expanded={menuOpen}
             className="ml-1 shrink-0 rounded-full border-2 border-white/50 p-1.5 text-white hover:bg-white/10 lg:hidden"
           >
@@ -90,6 +94,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
       {menuOpen && (
         <nav className="space-y-2 border-t border-white/20 px-3 py-3 lg:hidden">
           <SearchBox className="mx-1 mb-2" onNavigate={() => setMenuOpen(false)} />
+          <LanguageSwitch className="mx-1 mb-2" />
           {NAV.map((item) => (
             <Link
               key={item.href}
@@ -102,7 +107,7 @@ export function AppHeader({ ticker }: { ticker?: React.ReactNode }) {
                   : "border-white/30 text-white hover:bg-white hover:text-foreground",
               )}
             >
-              {item.label}
+              {t.nav[item.key]}
             </Link>
           ))}
         </nav>

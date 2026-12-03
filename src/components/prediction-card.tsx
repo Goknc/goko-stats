@@ -26,10 +26,13 @@ export function PredictionCard({ p, homeName, awayName, actual }: PredictionCard
         <CardTitle className="text-xl">Skor tahmini</CardTitle>
         {p.source === "trained" ? (
           <p className="text-sm text-muted-foreground">
-            Bu skorlar, yaklaşık 25 bin geçmiş maçla eğitilmiş bir istatistik modelinin tahminidir; bahis tavsiyesi değildir. Model iki
-            takımın güç farkına (Elo), benzer güçteki rakiplere karşı attıkları ve yedikleri gollere, son dönemdeki gol ve şut
-            ortalamalarına, iç saha ve deplasman formuna, dinlenme sürelerine ve aralarındaki maçlara bakar. Futbolda tek bir skoru
-            bilmek zordur; sonuç ve gol olasılıkları daha anlamlı bir fikir verir.
+            Bu skorlar, yaklaşık 54 bin geçmiş maçla eğitilmiş bir istatistik modelinin tahminidir; bahis tavsiyesi değildir. Model iki
+            takımın güç farkına (Elo), benzer güçteki rakiplere karşı attıkları ve yedikleri gollere, son dönemdeki gol, şut ve xG
+            ortalamalarına, iç saha ve deplasman formuna, dinlenme sürelerine ve aralarındaki maçlara bakar.
+            {p.squadAware
+              ? " Bu maçta iki takımın ilk 11'i de hesaba katıldı: eksik oyuncuların ve kadro değişikliklerinin etkisi, oyuncuların geçmiş katkısıyla ölçülür."
+              : ""}{" "}
+            Futbolda tek bir skoru bilmek zordur; sonuç ve gol olasılıkları daha anlamlı bir fikir verir.
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">

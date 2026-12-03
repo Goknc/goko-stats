@@ -1,6 +1,6 @@
 // Arama kutusu: yazarken takım ve oyuncu önerileri (/api/search). Ok tuşları ve Enter ile seçilir, Esc kapatır.
-// Seçim varsayılan olarak takım / oyuncu sayfasını açar. pickParam verilirse (karşılaştırma sayfası) yalnızca takımlar
-// listelenir ve seçilen takım mevcut adresin o parametresine yazılır (?a=12).
+// Seçim varsayılan olarak takım / oyuncu sayfasını açar. pickParam verilirse (karşılaştırma sayfaları) yalnızca pickKind
+// türü (varsayılan takım) listelenir ve seçilen kayıt mevcut adresin o parametresine yazılır (?a=12).
 // Öneri seçmeden Enter: /search?q=... sayfası.
 "use client";
 
@@ -9,20 +9,22 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PlayerHit, TeamHit } from "@/lib/search";
 import { PlayerPhoto, TeamLogo } from "@/components/entity-image";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
 
 type Hit = TeamHit | PlayerHit;
 
 interface SearchBoxProps {
   placeholder?: string;
   pickParam?: string;
+  pickKind?: "team" | "player";
   className?: string;
   autoFocus?: boolean;
   onNavigate?: () => void; // seçimden sonra (mobil menüyü kapatmak için)
 }
 
-const POSITIONS: Record<string, string> = { G: "Kaleci", D: "Defans", M: "Orta saha", F: "Forvet" };
-
-export function SearchBox({ placeholder = "Takım veya oyuncu ara", pickParam, className, autoFocus, onNavigate }: SearchBoxProps) {
+export function SearchBox({ placeholder: placeholderProp, pickParam, pickKind = "team", className, autoFocus, onNavigate }: SearchBoxProps) {
+  const { t } = useI18n();
+  const placeholder = placeholderProp ?? t.search.placeholder;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -42,7 +44,7 @@ export function SearchBox({ placeholder = "Takım veya oyuncu ara", pickParam, c
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const type = pickParam ? "team" : "all";
+        const type = pickParam ? pickKind : "all";
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&type=${type}`, { signal: ctrl.signal });
         const data: { teams: TeamHit[]; players: PlayerHit[] } = await res.json();
         setHits([...data.teams, ...data.players]);
@@ -58,7 +60,7 @@ export function SearchBox({ placeholder = "Takım veya oyuncu ara", pickParam, c
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [q, pickParam]);
+  }, [q, pickParam, pickKind]);
 
   // Dışarı tıklayınca kapanır
   useEffect(() => {
@@ -142,13 +144,13 @@ export function SearchBox({ placeholder = "Takım veya oyuncu ara", pickParam, c
           className="absolute top-full right-0 left-0 z-30 mt-1 max-h-96 min-w-64 overflow-y-auto rounded-2xl border-2 border-foreground bg-popover p-1 text-foreground shadow-[5px_5px_0_var(--purple)]"
         >
           {hits.length === 0 && (
-            <li className="px-3 py-2 text-sm text-muted-foreground">{loading ? "Aranıyor…" : "Sonuç yok"}</li>
+            <li className="px-3 py-2 text-sm text-muted-foreground">{loading ? t.search.searching : t.search.noResults}</li>
           )}
           {hits.map((h, i) => (
             <li key={`${h.type}-${h.id}`}>
               {(i === 0 || i === teamCount) && !pickParam && (
                 <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                  {h.type === "team" ? "Takımlar" : "Oyuncular"}
+                  {h.type === "team" ? t.search.teams : t.search.players}
                 </div>
               )}
               <button
@@ -167,7 +169,7 @@ export function SearchBox({ placeholder = "Takım veya oyuncu ara", pickParam, c
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{h.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {h.type === "team" ? h.league ?? "Takım" : [h.team, h.position && POSITIONS[h.position]].filter(Boolean).join(" · ")}
+                    {h.type === "team" ? h.league ?? t.search.team : [h.team, h.position && t.search.positions[h.position]].filter(Boolean).join(" · ")}
                   </span>
                 </span>
               </button>

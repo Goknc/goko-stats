@@ -13,7 +13,8 @@ Bir futbol istatistik uygulaması. 90'dan fazla turnuvada (ligler, ulusal kupala
 - **Takım sayfası**: son 5/10/20 maçta gol, korner, şut, kart ve faul. Saha, turnuva ve yarı filtresi var; liste ya da eşiği ayarlanabilir grafik olarak görülür. Kadro için oyuncu tablosu da içerir.
 - **Oyuncu sayfası**: profil, süren seriler (*5 maçtır gol atıyor*), özet (toplam, maç başı, 90 dakikada, ortalama puan), maç maç sayı, rakip ve dakikayla öne çıkan özellikler, detaylı istatistikler (pas, kilit pas, ikili mücadele, hava topu, çalım, ofsayt, xG/xA, kurtarış…), istenen istatistik için maç maç grafik tam maç kaydı, takım takım kariyer özeti ve transfer geçmişi.
 - **Arama**: başlıkta takım ve oyuncu için otomatik tamamlama (klavyeyle kullanılabilir) ve sonuç sayfası.
-- **Karşılaştır**: seçilen iki takımın formu, maç başı ortalamaları, maç trendleri ve aralarındaki maçlar.
+- **Karşılaştır**: seçilen iki takımın formu, maç başı ortalamaları, maç trendleri ve aralarındaki maçlar; oyuncu sekmesinde iki oyuncunun 90 dakikada gol, asist, xG, şut, pas, ikili mücadele ve savunma sayıları (`/compare/players`).
+- **Maç içgörüleri**: ilk 11'deki oyuncuların gol atma ve asist yapma olasılıkları, önemli eksiklerin takımın hücum katkısındaki payı ve kısa yorumlar.
 - **Krallık**: güncel sezonun ~30 kategoride liderleri (gol, asist, şut, xG, kilit pas, pas, ikili mücadele, hava topu, top kapma, pas arası, ofsayt, kart, kurtarış, puan…); toplama, maç başı ya da 90 dakika başı ortalamaya göre (en az maç şartıyla). Varsayılan tüm ligler birlikte, istenirse tek lig seçilir.
 - Mobil, tablet ve masaüstü uyumlu arayüz. Milli takım ve uluslararası turnuva adları Türkçe gösterilir (veri kaynağındaki adlar değişmeden saklanır).
 
@@ -22,7 +23,9 @@ Bir futbol istatistik uygulaması. 90'dan fazla turnuvada (ligler, ulusal kupala
 - **Örnek kuralı:** takımın son iki sezonda aynı turnuva türündeki son N maçı (varsayılan 20); tüm maçlar ya da yalnızca iç/dış saha. Oyuncularda son N **ilk 11** maçı sayılır (kadro biliniyorsa kadrodan, bilinmiyorsa 60+ dakika).
 - **Öne çıkan trend:** karar veren karne(ler)in oranı eşiği geçerse trend öne çıkar. Aynı istatistikte (10+ / 11+ / 12+ korner gibi) yalnızca eşiği geçen en yüksek basamak gösterilir. Tanımlar [`src/lib/trend-config.ts`](src/lib/trend-config.ts) dosyasında.
 - **Kart sayımı:** sarı 1, kırmızı 2. İkinci sarıdan atılan oyuncu toplam 3 sayılır.
-- **Skor tahmini:** yaklaşık 25 bin maçla eğitilmiş Poisson regresyonu (Elo farkı, rakibe göre düzeltilmiş goller, form, dinlenme, aralarındaki maçlar) ve Dixon–Coles düzeltmesi. Yeterli veri yoksa klasik Poisson modeline düşer.
+- **Skor tahmini:** yaklaşık 54 bin maçla eğitilmiş Poisson regresyonu (Elo farkı, rakibe göre düzeltilmiş goller, şut ve oyuncu xG'lerinden takım xG'si, form, dinlenme, aralarındaki maçlar, benzer rakiplere karşı performans) ve Dixon–Coles düzeltmesi. İki takımın ilk 11'i biliniyorsa (kesin, veri kaynağının tahmini ya da önceki maçın ilk 11'i) kadro gücü de hesaba katılır: yalnızca kadrosu bilinen maçlarla eğitilmiş uzman modelle harmanlanır. Yeterli veri yoksa klasik Poisson modeline düşer. Eğitim: `npx tsx scripts/train-score-model.ts [--save]`.
+- **Oyuncu tahminleri:** ilk 11'de başlayan oyuncunun gol / asist olasılığı; takımın gol beklentisi, oyuncunun xG, xA, şut ve kilit pas oranları ve ilk 11'deki payıyla eğitilmiş Poisson regresyonu (~110 bin oyuncu-maç). Skor modelinden sonra eğitilir: `npx tsx scripts/train-player-model.ts [--save]`.
+- **Dil:** arayüzün ortak parçaları (menü, arama, alt bilgi, 404) Türkçe ve İngilizce; seçim `lang` çerezinde durur, sayfa içerikleri kademeli olarak çevriliyor.
 - **Kadrolar:** açıklandıysa kesin ilk 11; değilse veri kaynağının tahmini ilk 11'i, sakat / cezalı oyuncular, takımdan ayrılanlar ve milli takımda o arada kadroya çağrılmayanlar ayıklanıp yerleri en düzenli oyuncularla doldurularak; o da yoksa son maçın ilk 11'i ya da kendi tahminimiz.
 
 > Gokostats, futbol verisine duyulan ilgiyle proje amaçlı geliştirilmiş bağımsız ve ticari olmayan bir çalışmadır. İstatistikler geçmiş maçlara dayanır ve yalnızca bilgi amaçlıdır; hiçbir içerik bahis tavsiyesi değildir.

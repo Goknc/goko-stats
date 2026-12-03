@@ -35,7 +35,10 @@ BSD API ──► sync scripts ──► PostgreSQL (Prisma) ──► analysis 
 - **Trend highlight:** a trend stands out when the hit rate clears its threshold for the deciding record(s). Within a ladder (e.g. 10+ / 11+ / 12+ corners) only the highest passing line is shown. Definitions live in [`src/lib/trend-config.ts`](src/lib/trend-config.ts).
 - **Card counting:** yellow = 1, red = 2. A second-yellow dismissal counts as 3 in total.
 - **Line-ups:** confirmed XI when announced; otherwise the data provider's predicted XI, cleaned of injured/suspended players, players who left the club and, for national teams, players not in the current call-up (squads of the same international window), with the gaps filled by the most regular starters; otherwise the previous match's XI or our own estimate.
-- **Score prediction:** a Poisson regression trained on about 25k matches (Elo gap, opponent-adjusted goals, recent form, rest days, head-to-head) with a Dixon–Coles correction. It falls back to a classic opponent-adjusted Poisson model when there isn't enough data.
+- **Score prediction:** a Poisson regression trained on about 54k matches (Elo gap, opponent-adjusted goals, shots and team xG summed from player xG, recent form, rest days, head-to-head, record against similar opponents) with a Dixon–Coles correction. When both starting XIs are known (confirmed, the data source's predicted XI, or the previous match's XI) the XI's strength is included by blending with a specialist model trained only on matches with known line-ups. It falls back to a classic opponent-adjusted Poisson model when there isn't enough data. Train with `npx tsx scripts/train-score-model.ts [--save]`.
+- **Player predictions:** each starter's chance to score or assist, from a Poisson regression on the team's expected goals and the player's xG, xA, shot and key-pass rates and share of the XI (~110k player-matches). Train after the score model: `npx tsx scripts/train-player-model.ts [--save]`.
+- **Player comparison:** `/compare/players` puts two players side by side per 90 minutes (goals, assists, xG, shots, passing, duels, defending).
+- **Languages:** shared UI (menu, search, footer, 404) in Turkish and English, chosen with a `lang` cookie; page content is being translated step by step.
 
 ## Tech stack
 
@@ -50,7 +53,7 @@ src/app/            pages (matches, trends, kings, teams/[id], players/[id], com
 src/components/     UI components (charts, cards, search box…)
 src/lib/engine/     pure analysis functions + unit tests (no DB access)
 src/lib/            data loaders (Prisma) that feed the engine
-scripts/            BSD sync jobs and the score-model training script
+scripts/            BSD sync jobs and the score / player model training scripts
 prisma/             schema, migrations, league seed
 e2e/                Playwright end-to-end tests
 ```

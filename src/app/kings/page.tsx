@@ -15,7 +15,11 @@ import { PlayerPhoto, TeamLogo } from "@/components/entity-image";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { absolute: "Krallık · Gokostats" } };
+export const metadata = {
+  title: { absolute: "Gol, asist ve istatistik krallığı · Gokostats" },
+  description: "Bu sezonun gol, asist, şut, top kapma ve diğer istatistik krallıkları; lig lig ve mevki mevki en iyi oyuncular.",
+  alternates: { canonical: "/kings" },
+};
 
 const POSITION_NAMES: Record<string, string> = { G: "Kaleci", D: "Defans", M: "Orta saha", F: "Forvet" };
 const positionText = (position?: string | null, specific?: string | null) =>

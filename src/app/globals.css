@@ -564,3 +564,19 @@
 @media (prefers-reduced-motion: reduce) {
   .loading-bar { animation: none; }
 }
+
+/* 404: ortadaki "0" yerine top; direğe çarpıp seker */
+@keyframes ball-404 {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-22%) rotate(140deg); }
+  50% { transform: translateY(0) rotate(220deg) scaleY(0.92); }
+  65% { transform: translateY(-9%) rotate(300deg); }
+  80% { transform: translateY(0) rotate(350deg); }
+}
+.ball-404 {
+  animation: ball-404 2.4s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+  transform-origin: 50% 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ball-404 { animation: none; }
+}

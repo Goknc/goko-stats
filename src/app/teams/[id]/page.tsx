@@ -3,8 +3,11 @@
 // Filtreler adres satırında: ?tab=oyuncu&view=grafik&cat=corners&period=H1&venue=home&comp=league&t=1&last=sezon&stat=shotsTotal
 // Oyuncu sekmesi yalnızca oyuncu verisi açık liglerde; ligde kapatılan istatistikler seçeneklerde görünmez.
 // Oyuncu ortalamaları yalnızca ilk 11 maçlarından (öne çıkanlardaki örnek kuralıyla aynı).
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/json-ld";
+import { absoluteUrl } from "@/lib/site";
 import { loadTeamPage, loadPlayerGrid } from "@/lib/team-page";
 import { lineRate, DEFAULT_PLAYER_LINES } from "@/lib/engine/player-line";
 import {
@@ -73,7 +76,15 @@ const pctOf = (r: number | null) => (r === null ? "–" : `%${Math.round(r * 100
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const data = await loadTeamPage(Number((await params).id));
-  return { title: { absolute: `${data?.team.name ?? "Takım bulunamadı"} · Gokostats` } };
+  if (!data) return { title: { absolute: "Takım bulunamadı · Gokostats" }, robots: { index: false } };
+  const name = data.team.name;
+  const description = `${name}${data.league ? ` (${data.league.name})` : ""} istatistikleri: son maçlar, form, gol ve korner ortalamaları, maç trendleri, kadro ve oyuncu performansları.`;
+  return {
+    title: { absolute: `${name} istatistikleri · Gokostats` },
+    description,
+    alternates: { canonical: `/teams/${data.team.id}` },
+    openGraph: { title: `${name} istatistikleri`, description, url: `/teams/${data.team.id}` },
+  } satisfies Metadata;
 }
 
 function AvgTile({ label, value, tone }: { label: string; value: number | null; tone?: string }) {
@@ -401,6 +412,18 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-9 px-4 py-8 sm:px-8 sm:py-12">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "SportsTeam",
+          name: data.team.name,
+          sport: "Soccer",
+          url: absoluteUrl(`/teams/${data.team.id}`),
+          ...(data.league ? { memberOf: { "@type": "SportsOrganization", name: data.league.name } } : {}),
+          ...(data.info.managerName ? { coach: { "@type": "Person", name: data.info.managerName } } : {}),
+          ...(data.info.venueName ? { location: { "@type": "Place", name: data.info.venueName, ...(data.info.venueCity ? { address: data.info.venueCity } : {}) } } : {}),
+        }}
+      />
       {/* Başlık */}
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-8">

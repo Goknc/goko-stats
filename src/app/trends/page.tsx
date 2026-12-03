@@ -21,7 +21,11 @@ import { cn } from "@/lib/utils";
 import { pickStrength } from "@/lib/engine/side";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { absolute: "Günün trendleri · Gokostats" } };
+export const metadata = {
+  title: { absolute: "Günün trendleri · Gokostats" },
+  description: "Günün maçlarında öne çıkan takım ve oyuncu trendleri: gol, korner, kart, şut serileri ve son maçlardaki oranlar.",
+  alternates: { canonical: "/trends" },
+};
 
 // Bir trendin dayandığı tek oran: takımda iki tane (ev sahibi, deplasman), oyuncuda bir tane.
 // note: tek takıma bakan trendlerde satırın açıklaması ("Kazandı" / "Kaybetti").

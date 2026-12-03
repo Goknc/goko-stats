@@ -12,7 +12,8 @@ const POSITIONS: Record<string, string> = { G: "Kaleci", D: "Defans", M: "Orta s
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const q = normalizeQuery((await searchParams).q);
-  return { title: { absolute: q ? `"${q}" araması · Gokostats` : "Ara · Gokostats" } };
+  // Arama sonuç sayfaları dizine eklenmez (robots.txt de taramayı kapatır)
+  return { title: { absolute: q ? `"${q}" araması · Gokostats` : "Ara · Gokostats" }, robots: { index: false, follow: true } };
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {

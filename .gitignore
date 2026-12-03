@@ -70,3 +70,6 @@ skills-lock.json
 # Yapay zekâ asistanı talimatları (next dev yerelde oluşturur)
 AGENTS.md
 CLAUDE.md
+
+# model eğitim raporları (scripts/train-*.ts)
+/reports

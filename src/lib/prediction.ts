@@ -12,6 +12,7 @@ import { prisma } from "./prisma";
 import { windowStartFor, teamHistory } from "./analysis";
 import { canonicalLeagueId } from "./engine/leagues";
 import { selectTeamSample, type MatchContext, type TeamHistoryMatch } from "./engine/selection";
+import type { Starters } from "./engine/score-model";
 import { predictFromLambdas, type Prediction } from "./engine/poisson";
 import { trainedPredict } from "./score-model-live";
 import {
@@ -32,6 +33,9 @@ export interface MatchPrediction {
   };
   lowSample: boolean;
   source: "trained" | "poisson"; // olasılıklar hangi modelden
+  squadAware: boolean; // eğitilmiş model iki takımın ilk 11'ini de hesaba kattı mı
+  // İlk 11'in hücum gücü, takımın alışılmış kadrosuna göre (yüzde fark; null = bilinmiyor)
+  squadAttack: { home: number | null; away: number | null };
 }
 
 const MIN_FORM_GAMES = 6;
@@ -44,7 +48,11 @@ const toScored = (m: TeamHistoryMatch & { homeScore: number; awayScore: number }
 });
 
 // model: "poisson" eski modeli zorlar (karşılaştırma scriptleri için)
-export async function predictMatch(matchId: number, options: { model?: "auto" | "poisson" } = {}): Promise<MatchPrediction | null> {
+// starters: maçın ilk 11'leri (kesin ya da tahmini kadro); verilirse eksik oyuncuların etkisi hesaba katılır
+export async function predictMatch(
+  matchId: number,
+  options: { model?: "auto" | "poisson"; starters?: Starters } = {},
+): Promise<MatchPrediction | null> {
   const match = await prisma.match.findUnique({ where: { id: matchId }, include: { league: true } });
   if (!match) return null;
 
@@ -108,11 +116,14 @@ export async function predictMatch(matchId: number, options: { model?: "auto" | 
   const homeTier = tiers.get(match.homeTeamId) ?? null;
   const awayTier = tiers.get(match.awayTeamId) ?? null;
 
-  const trained = options.model === "poisson" ? null : await trainedPredict(match);
+  const trained = options.model === "poisson" ? null : await trainedPredict(match, options.starters);
+  const pctDiff = (s: { attack: number; known: boolean } | undefined) => (s?.known ? Math.round((Math.exp(s.attack) - 1) * 100) : null);
 
   return {
     prediction: trained?.prediction ?? predictFromLambdas(lambdaHome, lambdaAway),
     source: trained ? "trained" : "poisson",
+    squadAware: trained?.squadAware ?? false,
+    squadAttack: { home: pctDiff(trained?.squad.home), away: pctDiff(trained?.squad.away) },
     home,
     away,
     h2h,

@@ -8,6 +8,9 @@
 // 2) Poisson regresyonu: log(beklenen gol) = ağırlıklar · özellikler. Her maç iki satır: ev sahibinin golü ve
 //    deplasmanın golü (takımın hücum özellikleri + rakibin savunma özellikleri + ev sahibi mi).
 // 3) Dixon–Coles düzeltmesi: düşük skorlu sonuçların (0-0, 1-0, 0-1, 1-1) olasılığını ayarlar.
+// 4) Oyuncu verisi olan maçlarda: oyuncu xG'lerinden takım xG ortalamaları ve sahaya çıkan ilk 11'in gücü
+//    (engine/squad-state). Yeni özellikler listenin sonunda; eski kayıtlı model ilk özellikleri kullanmaya devam eder.
+import { SquadState, teamXg, UNKNOWN_SQUAD, type PlayerLine } from "./squad-state";
 
 const DAY = 86_400_000;
 const EW = 0.12; // son dönem ortalamalarında yeni maçın ağırlığı (≈ son 8 maç belirleyici)
@@ -28,7 +31,10 @@ export interface PlayedMatch {
   awayShots: number | null;
   homeSot: number | null;
   awaySot: number | null;
+  lines?: PlayerLine[]; // oyuncu istatistikleri (ilk 11 işaretli); yoksa kadro / xG özellikleri nötr kalır
 }
+
+export interface Starters { home: number[] | null; away: number[] | null }
 
 interface Ewma { v: number; n: number }
 const ew = (init: number): Ewma => ({ v: init, n: 0 });
@@ -43,6 +49,7 @@ interface TeamState {
   gf: Ewma; ga: Ewma; // genel
   gfHome: Ewma; gaHome: Ewma; gfAway: Ewma; gaAway: Ewma; // sahaya göre
   shotsF: Ewma; shotsA: Ewma; sotF: Ewma; sotA: Ewma;
+  xgF: Ewma; xgA: Ewma; // oyuncu xG toplamından
   points: number[]; // son maçların puanı (en yeni sonda)
   lastDate: number | null;
   history: { oppElo: number; gf: number; ga: number }[]; // benzer rakiplere karşı performans için
@@ -60,7 +67,11 @@ export const FEATURE_NAMES = [
   "dinlenme", "rakipDinlenme",
   "aralarındaGol", "benzerRakipGol", "rakipBenzerYedigi",
   "azMaç", "rakipAzMaç",
+  "xgOrt", "rakipXgYedigi", "xgVeri",
+  "kadroHücum", "kadroReyting", "rakipKadroReyting",
 ] as const;
+
+const XG_MIN = 3; // xG ortalaması için en az maç
 
 const lg = (x: number) => Math.log(Math.max(x, 0) + 0.25);
 
@@ -68,6 +79,7 @@ export class FeatureState {
   private teams = new Map<number, TeamState>();
   private leagues = new Map<number, LeagueState>();
   private h2h = new Map<string, { a: number; gf: number; ga: number }[]>(); // anahtar küçük-büyük id
+  readonly squad = new SquadState();
 
   private team(id: number): TeamState {
     let t = this.teams.get(id);
@@ -75,7 +87,7 @@ export class FeatureState {
       t = {
         elo: 1500, games: 0,
         gf: ew(1.35), ga: ew(1.35), gfHome: ew(1.5), gaHome: ew(1.2), gfAway: ew(1.2), gaAway: ew(1.5),
-        shotsF: ew(12), shotsA: ew(12), sotF: ew(4), sotA: ew(4),
+        shotsF: ew(12), shotsA: ew(12), sotF: ew(4), sotA: ew(4), xgF: ew(1.35), xgA: ew(1.35),
         points: [], lastDate: null, history: [],
       };
       this.teams.set(id, t);
@@ -97,7 +109,7 @@ export class FeatureState {
   }
 
   // Bir takımın gözünden özellik satırı (takım hücumu × rakip savunması)
-  private row(teamId: number, oppId: number, isHome: boolean, leagueId: number, date: Date): number[] {
+  private row(teamId: number, oppId: number, isHome: boolean, leagueId: number, date: Date, starters: number[] | null, oppStarters: number[] | null): number[] {
     const t = this.team(teamId);
     const o = this.team(oppId);
     const l = this.league(leagueId);
@@ -133,13 +145,33 @@ export class FeatureState {
       lg(h2h),
       lg(similar(t, o.elo, "gf", t.gf.v)), lg(similar(o, t.elo, "ga", o.ga.v)),
       t.games < 8 ? 1 : 0, o.games < 8 ? 1 : 0,
+      ...this.xgAndSquad(t, o, teamId, oppId, starters, oppStarters),
     ];
   }
 
-  features(m: { homeTeamId: number; awayTeamId: number; leagueId: number; eventDate: Date }): { home: number[]; away: number[] } {
+  private xgAndSquad(t: TeamState, o: TeamState, teamId: number, oppId: number, starters: number[] | null, oppStarters: number[] | null): number[] {
+    const hasXg = t.xgF.n >= XG_MIN && o.xgA.n >= XG_MIN;
+    const own = starters ? this.squad.squadFeatures(teamId, starters) : UNKNOWN_SQUAD;
+    const opp = oppStarters ? this.squad.squadFeatures(oppId, oppStarters) : UNKNOWN_SQUAD;
+    return [
+      lg(t.xgF.n >= XG_MIN ? t.xgF.v : t.gf.v), lg(o.xgA.n >= XG_MIN ? o.xgA.v : o.ga.v), hasXg ? 1 : 0,
+      own.attack, own.rating, opp.rating,
+    ];
+  }
+
+  // starters: maçın ilk 11'leri (kesin ya da tahmini). Verilmezse kadro özellikleri nötr (= alışılmış kadro).
+  // squadKnown: iki takımın da ilk 11 gücü ölçülebildi (uzman modeli seçmek için; regresyona girmez, çünkü eğitimde
+  // oyuncu verili liglerde hep, sitede yalnızca kadro açıklanınca bilinir).
+  features(
+    m: { homeTeamId: number; awayTeamId: number; leagueId: number; eventDate: Date },
+    starters?: Starters,
+  ): { home: number[]; away: number[]; squadKnown: boolean } {
+    const hs = starters?.home ?? null;
+    const as = starters?.away ?? null;
     return {
-      home: this.row(m.homeTeamId, m.awayTeamId, true, m.leagueId, m.eventDate),
-      away: this.row(m.awayTeamId, m.homeTeamId, false, m.leagueId, m.eventDate),
+      home: this.row(m.homeTeamId, m.awayTeamId, true, m.leagueId, m.eventDate, hs, as),
+      away: this.row(m.awayTeamId, m.homeTeamId, false, m.leagueId, m.eventDate, as, hs),
+      squadKnown: !!hs && !!as && this.squad.squadFeatures(m.homeTeamId, hs).known === 1 && this.squad.squadFeatures(m.awayTeamId, as).known === 1,
     };
   }
 
@@ -174,6 +206,15 @@ export class FeatureState {
     }
     push(l.home, hs);
     push(l.away, as);
+    if (m.lines?.length) {
+      const hx = teamXg(m.lines, m.homeTeamId);
+      const ax = teamXg(m.lines, m.awayTeamId);
+      if (hx !== null && ax !== null) {
+        push(h.xgF, hx); push(h.xgA, ax);
+        push(a.xgF, ax); push(a.xgA, hx);
+      }
+      this.squad.update(m.lines);
+    }
 
     h.points.push(res === 1 ? 3 : res === 0.5 ? 1 : 0);
     a.points.push(res === 0 ? 3 : res === 0.5 ? 1 : 0);
@@ -260,9 +301,10 @@ export function fitPoisson(X: number[][], y: number[], l2 = 1, iterations = 25):
   return { mean, std, weights: w };
 }
 
+// Model daha az özellikle eğitildiyse (eski kayıt) yalnızca ilk özellikler kullanılır
 export function predictLambda(model: PoissonModel, x: number[]): number {
   let eta = model.weights[0];
-  for (let j = 0; j < x.length; j++) eta += model.weights[j + 1] * ((x[j] - model.mean[j]) / model.std[j]);
+  for (let j = 0; j < model.mean.length; j++) eta += model.weights[j + 1] * ((x[j] - model.mean[j]) / model.std[j]);
   return Math.exp(Math.min(eta, 2));
 }
 
@@ -303,11 +345,14 @@ export function fitRho(rows: { lh: number; la: number; h: number; a: number }[])
 
 // Eğitilmiş modelin kayıtlı hali (src/lib/score-model.json)
 export interface SavedScoreModel {
+  version?: number; // 2: oyuncu verisi (xG, kadro gücü) özellikleri var
   trainedAt: string;
   trainedOn: number; // maç sayısı
   features: readonly string[];
   model: PoissonModel;
   rho: number;
+  // İki takımın da ilk 11'i bilindiğinde kullanılan uzman model (aynı özellikler, yalnızca kadrosu bilinen maçlarla eğitilir)
+  squad?: { trainedOn: number; model: PoissonModel; rho: number };
 }
 
 // Beklenen gollerden skor olasılıkları (Dixon–Coles düzeltmeli), mevcut Poisson modeliyle aynı şekil
