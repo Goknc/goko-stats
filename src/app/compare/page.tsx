@@ -8,7 +8,11 @@ import { loadHeadToHead } from "@/lib/h2h-loader";
 import { h2hFilterFromParams, h2hFilterParams } from "@/lib/engine/h2h";
 import { teamProfile, type MatchTrendDef, type TeamProfile } from "@/lib/engine/matchup";
 import { compMatches, type CompFilter, type Result, type Venue } from "@/lib/engine/team-metrics";
-import { TRENDS } from "@/lib/trend-config";
+import { TRENDS, trendName } from "@/lib/trend-config";
+import { statLabel } from "@/lib/stat-labels";
+import { getLocale } from "@/i18n/server";
+import { withLocale } from "@/i18n/context";
+import { defineMessages, formatPercent, type Locale } from "@/i18n/config";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { H2HCard } from "@/components/h2h-card";
 import { SearchBox } from "@/components/search-box";
@@ -22,16 +26,59 @@ export const dynamic = "force-dynamic";
 
 type Search = Partial<Record<"a" | "b" | "venue" | "comp" | "last" | "h2h" | "h2hn", string>>;
 
-const VENUES: { key: Venue; label: string }[] = [
-  { key: "all", label: "Tümü" },
-  { key: "home", label: "İç saha" },
-  { key: "away", label: "Deplasman" },
+const M = defineMessages(
+  {
+    all: "Tümü", home: "İç saha", away: "Deplasman", allComps: "Tüm turnuvalar", league: "Lig", europe: "Avrupa", cup: "Kupa",
+    metaTitle: "Takım karşılaştır",
+    metaDesc: "İki futbol takımını son maçlardaki form, gol ve istatistik ortalamaları, maç trendleri ve aralarındaki maçlarla yan yana karşılaştır.",
+    pickFirst: "Birinci takımı seç", pickSecond: "İkinci takımı seç", change: "Takımı değiştir", find: "Takım ara",
+    title: "Karşılaştır", intro: "İki takım seç; son maçlarını, ortalamalarını ve aralarındaki maçları yan yana incele.",
+    swap: "Yer değiştir", same: "Aynı takımı iki kez seçtin. Karşılaştırmak için farklı bir takım seç.",
+    lastN: (n: string) => `Son ${n}`,
+    formSub: "Seçilen son maçlar. Şeritte en soldaki kutucuk en son maçtır; yeşil galibiyet, sarı beraberlik, pembe mağlubiyet.",
+    result: { W: "G", D: "B", L: "M" } as Record<Result, string>,
+    noGames: "Bu filtrelere uyan maç yok.",
+    ppg: "Maç başına puan", gd: "Gol farkı", cleanSheets: "Gol yemediği maç", blanks: "Gol atamadığı maç",
+    firstHalf: (p: React.ReactNode) => <>Gollerinin <strong className="text-foreground">{p}</strong> kadarını ilk yarıda attı</>,
+    biggest: "En farklı galibiyeti:",
+    avgTitle: "Maç başına ortalamalar",
+    avgSub: "Her istatistikte önce takımın kendi ortalaması, altında rakiplerinin ona karşı ortalaması yer alır.",
+    winRate: "Galibiyet oranı", scored: "Attığı gol", conceded: "Yediği gol",
+    against: (label: string) => `Rakibin: ${label.toLocaleLowerCase("tr")}`,
+    trendsTitle: "Maç trendleri", trendsSub: "Her takımın seçilen son maçlarının kaçında gerçekleştiği.",
+  },
+  {
+    all: "All", home: "Home", away: "Away", allComps: "All competitions", league: "League", europe: "Europe", cup: "Cup",
+    metaTitle: "Compare teams",
+    metaDesc: "Compare two football teams side by side: recent form, goal and stat averages, match trends and their head-to-head.",
+    pickFirst: "Pick the first team", pickSecond: "Pick the second team", change: "Change team", find: "Search team",
+    title: "Compare", intro: "Pick two teams to see their recent matches, averages and head-to-head side by side.",
+    swap: "Swap", same: "You picked the same team twice. Pick a different team to compare.",
+    lastN: (n: string) => `Last ${n}`,
+    formSub: "The selected recent matches. The leftmost tile is the latest match; green is a win, yellow a draw, pink a defeat.",
+    result: { W: "W", D: "D", L: "L" } as Record<Result, string>,
+    noGames: "No matches fit these filters.",
+    ppg: "Points per match", gd: "Goal difference", cleanSheets: "Clean sheets", blanks: "Failed to score",
+    firstHalf: (p: React.ReactNode) => <><strong className="text-foreground">{p}</strong> of their goals came in the first half</>,
+    biggest: "Biggest win:",
+    avgTitle: "Averages per match",
+    avgSub: "For each stat, the team's own average comes first, then its opponents' average against it.",
+    winRate: "Win rate", scored: "Goals scored", conceded: "Goals conceded",
+    against: (label: string) => `Opponents: ${label.toLowerCase()}`,
+    trendsTitle: "Match trends", trendsSub: "How many of each team's selected recent matches it happened in.",
+  },
+);
+type Tx = (typeof M)[Locale];
+const venuesOf = (t: Tx): { key: Venue; label: string }[] => [
+  { key: "all", label: t.all },
+  { key: "home", label: t.home },
+  { key: "away", label: t.away },
 ];
-const COMPS: { key: CompFilter; label: string }[] = [
-  { key: "all", label: "Tüm turnuvalar" },
-  { key: "league", label: "Lig" },
-  { key: "europe", label: "Avrupa" },
-  { key: "cup", label: "Kupa" },
+const compsOf = (t: Tx): { key: CompFilter; label: string }[] => [
+  { key: "all", label: t.allComps },
+  { key: "league", label: t.league },
+  { key: "europe", label: t.europe },
+  { key: "cup", label: t.cup },
 ];
 const LASTS = ["5", "10", "20"] as const;
 
@@ -39,23 +86,22 @@ const LASTS = ["5", "10", "20"] as const;
 const MATCH_TRENDS: MatchTrendDef[] = TRENDS.filter((t) => t.scope === "TEAM" && t.side === null);
 
 const RESULT_TONE: Record<Result, string> = { W: "bg-hit-block text-white", D: "bg-[var(--yellow)] text-foreground", L: "bg-miss-block text-white" };
-const RESULT_LABEL: Record<Result, string> = { W: "G", D: "B", L: "M" };
 
 const pick = <T extends string>(value: string | undefined, options: readonly { key: T }[], fallback: T): T =>
   options.some((o) => o.key === value) ? (value as T) : fallback;
-const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(2).replace(".", ","));
-const pct = (r: number | null) => (r === null ? "–" : `%${Math.round(r * 100)}`);
+const fmtOf = (locale: Locale) => (n: number | null) =>
+  n === null ? "–" : locale === "en" ? n.toFixed(2) : n.toFixed(2).replace(".", ",");
+const pctOf = (locale: Locale) => (r: number | null) => (r === null ? "–" : formatPercent(Math.round(r * 100), locale));
 
-export const metadata = {
-  title: { absolute: "Takım karşılaştır · Gokostats" },
-  description: "İki futbol takımını son maçlardaki form, gol ve istatistik ortalamaları, maç trendleri ve aralarındaki maçlarla yan yana karşılaştır.",
-  alternates: { canonical: "/compare" },
-};
+export async function generateMetadata() {
+  const t = M[await getLocale()];
+  return { title: { absolute: `${t.metaTitle} · Gokostats` }, description: t.metaDesc, alternates: { canonical: "/compare" } };
+}
 
 type SlotTeam = { id: number; name: string; league: { id: number; name: string } | null };
 
 // Takım seçici: büyük logo photocard'ı, altında arama kutusu. Renk tarafa göre (birinci mavi, ikinci pembe).
-function TeamSlot({ team, param }: { team: SlotTeam | null; param: "a" | "b" }) {
+function TeamSlot({ team, param, t }: { team: SlotTeam | null; param: "a" | "b"; t: Tx }) {
   const pop = param === "a" ? "var(--blue)" : "var(--pink)";
   return (
     <div
@@ -78,10 +124,10 @@ function TeamSlot({ team, param }: { team: SlotTeam | null; param: "a" | "b" }) 
       ) : (
         <>
           <span className="photocard poster size-28 border-[3px] border-dashed text-5xl text-muted-foreground sm:size-32">?</span>
-          <p className="poster text-2xl text-muted-foreground">{param === "a" ? "Birinci takımı seç" : "İkinci takımı seç"}</p>
+          <p className="poster text-2xl text-muted-foreground">{param === "a" ? t.pickFirst : t.pickSecond}</p>
         </>
       )}
-      <SearchBox pickParam={param} placeholder={team ? "Takımı değiştir" : "Takım ara"} className="w-full max-w-xs" />
+      <SearchBox pickParam={param} placeholder={team ? t.change : t.find} className="w-full max-w-xs" />
     </div>
   );
 }
@@ -160,7 +206,19 @@ function Fact({ label, value, sub, highlight }: { label: string; value: string; 
   );
 }
 
-export default async function ComparePage({ searchParams }: { searchParams: Promise<Search> }) {
+type PageProps = { searchParams: Promise<Search> };
+
+export default async function ComparePage(props: PageProps) {
+  const locale = await getLocale();
+  return withLocale(locale, () => render(props, locale));
+}
+
+async function render({ searchParams }: PageProps, locale: Locale) {
+  const t = M[locale];
+  const VENUES = venuesOf(t);
+  const COMPS = compsOf(t);
+  const fmt = fmtOf(locale);
+  const pct = pctOf(locale);
   const sp = await searchParams;
   const venue = pick<Venue>(sp.venue, VENUES, "all");
   const comp = pick<CompFilter>(sp.comp, COMPS, "all");
@@ -205,35 +263,35 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   return (
     <main className="mx-auto w-full max-w-[84rem] space-y-9 px-4 py-8 sm:px-8 sm:py-12">
       <div>
-        <h1 className="text-2xl font-bold">Karşılaştır</h1>
-        <p className="mt-3 text-lg text-muted-foreground">İki takım seç; son maçlarını, ortalamalarını ve aralarındaki maçları yan yana incele.</p>
+        <h1 className="text-2xl font-bold">{t.title}</h1>
+        <p className="mt-3 text-lg text-muted-foreground">{t.intro}</p>
         <CompareTabs active="teams" className="mt-4" />
       </div>
 
       <div className="grid items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
-        <TeamSlot team={dataA ? { ...dataA.team, league: dataA.league } : null} param="a" />
+        <TeamSlot team={dataA ? { ...dataA.team, league: dataA.league } : null} param="a" t={t} />
         <div className="flex flex-col items-center gap-2">
           <span className="poster -rotate-6 rounded-2xl border-[3px] border-foreground bg-[var(--yellow)] px-4 py-1 text-4xl shadow-[4px_4px_0_var(--ink)]">VS</span>
           {dataA && dataB && (
             <Link href={href({ a: state.b, b: state.a })} scroll={false} className="pop flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-bold">
               <ArrowLeftRight className="size-4" aria-hidden="true" />
-              Yer değiştir
+              {t.swap}
             </Link>
           )}
         </div>
-        <TeamSlot team={dataB ? { ...dataB.team, league: dataB.league } : null} param="b" />
+        <TeamSlot team={dataB ? { ...dataB.team, league: dataB.league } : null} param="b" t={t} />
       </div>
 
       {dataA && dataB && dataA.team.id === dataB.team.id && (
         <Card>
-          <CardContent className="py-6 text-center text-muted-foreground">Aynı takımı iki kez seçtin. Karşılaştırmak için farklı bir takım seç.</CardContent>
+          <CardContent className="py-6 text-center text-muted-foreground">{t.same}</CardContent>
         </Card>
       )}
 
       {ready && pa && pb && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented options={LASTS.map((n) => ({ key: n, label: `Son ${n}` }))} value={last} href={(k) => href({ last: k })} />
+            <Segmented options={LASTS.map((n) => ({ key: n, label: t.lastN(n) }))} value={last} href={(k) => href({ last: k })} />
             <Segmented options={VENUES} value={venue} href={(k) => href({ venue: k })} />
             <Segmented options={COMPS} value={comp} href={(k) => href({ comp: k })} />
           </div>
@@ -242,7 +300,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           <Card>
             <CardHeader className="space-y-1">
               <CardTitle className="text-xl">Form</CardTitle>
-              <p className="text-sm text-muted-foreground">Seçilen son maçlar. Şeritte en soldaki kutucuk en son maçtır; yeşil galibiyet, sarı beraberlik, pembe mağlubiyet.</p>
+              <p className="text-sm text-muted-foreground">{t.formSub}</p>
             </CardHeader>
             <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
               {[
@@ -268,31 +326,29 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                         {(["W", "D", "L"] as const).map((r) => (
                           <span key={r} className={cn("poster flex h-9 min-w-12 items-center justify-center gap-1 rounded-full border-2 border-foreground px-2 text-lg", RESULT_TONE[r])}>
                             {p.record[r]}
-                            <span className="text-xs">{RESULT_LABEL[r]}</span>
+                            <span className="text-xs">{t.result[r]}</span>
                           </span>
                         ))}
                       </div>
                     </div>
                     {sample.length === 0 ? (
-                      <p className="py-4 text-center text-muted-foreground">Bu filtrelere uyan maç yok.</p>
+                      <p className="py-4 text-center text-muted-foreground">{t.noGames}</p>
                     ) : (
                       <>
                         <RecentStrip matches={sample} teamId={data.team.id} />
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          <Fact label="Maç başına puan" value={fmt(q.pointsPerGame)} highlight />
-                          <Fact label="Gol farkı" value={`${q.goalDiff > 0 ? "+" : ""}${q.goalDiff}`} />
-                          <Fact label="Gol yemediği maç" value={`${q.cleanSheets}/${q.games}`} />
-                          <Fact label="Gol atamadığı maç" value={`${q.blanks}/${q.games}`} />
+                          <Fact label={t.ppg} value={fmt(q.pointsPerGame)} highlight />
+                          <Fact label={t.gd} value={`${q.goalDiff > 0 ? "+" : ""}${q.goalDiff}`} />
+                          <Fact label={t.cleanSheets} value={`${q.cleanSheets}/${q.games}`} />
+                          <Fact label={t.blanks} value={`${q.blanks}/${q.games}`} />
                         </div>
                         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-muted-foreground">
                           {q.firstHalfShare !== null && (
-                            <span>
-                              Gollerinin <strong className="text-foreground">{pct(q.firstHalfShare)}</strong> kadarını ilk yarıda attı
-                            </span>
+                            <span>{t.firstHalf(pct(q.firstHalfShare))}</span>
                           )}
                           {q.biggest && (
                             <span>
-                              En farklı galibiyeti: <strong className="text-foreground">{q.biggest}</strong>
+                              {t.biggest} <strong className="text-foreground">{q.biggest}</strong>
                             </span>
                           )}
                         </div>
@@ -307,8 +363,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           {/* Ortalamalar */}
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Maç başına ortalamalar</CardTitle>
-              <p className="text-sm text-muted-foreground">Her istatistikte önce takımın kendi ortalaması, altında rakiplerinin ona karşı ortalaması yer alır.</p>
+              <CardTitle className="text-xl">{t.avgTitle}</CardTitle>
+              <p className="text-sm text-muted-foreground">{t.avgSub}</p>
             </CardHeader>
             <CardContent>
               <div className="mb-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-2 border-foreground pb-3 sm:gap-4">
@@ -323,14 +379,14 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 </span>
               </div>
               <div className="divide-y-2 divide-dashed divide-border">
-                <CompareRow label="Galibiyet oranı" a={pa.games ? pa.record.W / pa.games : null} b={pb.games ? pb.record.W / pb.games : null} format={pct} />
+                <CompareRow label={t.winRate} a={pa.games ? pa.record.W / pa.games : null} b={pb.games ? pb.record.W / pb.games : null} format={pct} />
                 {pa.categories.map((c, i) => {
                   const cb = pb.categories[i];
                   return (
                     <div key={c.key}>
-                      <CompareRow label={c.key === "goals" ? "Attığı gol" : c.label} a={c.for} b={cb.for} format={fmt} />
+                      <CompareRow label={c.key === "goals" ? t.scored : statLabel(c.label, locale)} a={c.for} b={cb.for} format={fmt} />
                       <CompareRow
-                        label={c.key === "goals" ? "Yediği gol" : `Rakibin: ${c.label.toLocaleLowerCase("tr")}`}
+                        label={c.key === "goals" ? t.conceded : t.against(statLabel(c.label, locale))}
                         a={c.against}
                         b={cb.against}
                         format={fmt}
@@ -346,13 +402,13 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           {/* Maç trendleri: iki takımın oranı karşılıklı çubuklarla */}
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Maç trendleri</CardTitle>
-              <p className="text-sm text-muted-foreground">Her takımın seçilen son maçlarının kaçında gerçekleştiği.</p>
+              <CardTitle className="text-xl">{t.trendsTitle}</CardTitle>
+              <p className="text-sm text-muted-foreground">{t.trendsSub}</p>
             </CardHeader>
             <CardContent className="divide-y-2 divide-dashed divide-border">
-              {pa.trends.map((t, i) => {
+              {pa.trends.map((tr, i) => {
                 const tb = pb.trends[i];
-                const cell = (x: typeof t, side: "a" | "b") => (
+                const cell = (x: typeof tr, side: "a" | "b") => (
                   <div className={cn("flex items-center gap-2 sm:gap-3", side === "a" && "flex-row-reverse")}>
                     <div className={cn("hidden h-4 flex-1 overflow-hidden rounded-full border-2 border-foreground bg-white sm:flex", side === "a" && "justify-end")}>
                       <div className={cn("h-full", (x.rate ?? 0) >= 0.6 ? "bg-hit-block" : "bg-[var(--lilac)]")} style={{ width: `${Math.round((x.rate ?? 0) * 100)}%` }} />
@@ -366,9 +422,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                   </div>
                 );
                 return (
-                  <div key={t.code} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-2.5 sm:gap-4">
-                    {cell(t, "a")}
-                    <span className="w-28 text-center text-sm font-bold sm:w-44">{t.name}</span>
+                  <div key={tr.code} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-2.5 sm:gap-4">
+                    {cell(tr, "a")}
+                    <span className="w-28 text-center text-sm font-bold sm:w-44">{trendName(tr.code, locale)}</span>
                     {cell(tb, "b")}
                   </div>
                 );

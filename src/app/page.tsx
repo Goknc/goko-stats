@@ -13,27 +13,54 @@ import { LeagueLogo, TeamLogo } from "@/components/entity-image";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import type { Metadata } from "next";
+import { defineMessages, type Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { withLocale } from "@/i18n/context";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: { absolute: "Günün maçları ve istatistikleri · Gokostats" },
-  description: "Günün futbol maçları: canlı skorlar, maç öncesi istatistikler, skor tahminleri ve takım trendleri. Takip edilen bütün liglerde.",
-  alternates: { canonical: "/" },
-};
+
+const M = defineMessages(
+  {
+    metaTitle: "Günün maçları ve istatistikleri · Gokostats",
+    metaDescription: "Günün futbol maçları: canlı skorlar, maç öncesi istatistikler, skor tahminleri ve takım trendleri. Takip edilen bütün liglerde.",
+    sorts: { lig: "Lig", saat: "Saat" },
+    today: "Bugünün maçları",
+    day: "Günün maçları",
+    matches: (n: number) => `${n} maç`,
+    trends: "Günün trendleri",
+    none: "Bu tarihte takip edilen turnuvalarda maç yok.",
+  },
+  {
+    metaTitle: "Today's matches and stats · Gokostats",
+    metaDescription: "Today's football matches: live scores, pre-match stats, score predictions and team trends across every tracked league.",
+    sorts: { lig: "League", saat: "Time" },
+    today: "Today's matches",
+    day: "Matches",
+    matches: (n: number) => `${n} ${n === 1 ? "match" : "matches"}`,
+    trends: "Today's trends",
+    none: "No matches in tracked competitions on this date.",
+  },
+);
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = M[await getLocale()];
+  return { title: { absolute: t.metaTitle }, description: t.metaDescription, alternates: { canonical: "/" } };
+}
 
 type ListMatch = Prisma.MatchGetPayload<{ include: { league: true; homeTeam: true; awayTeam: true } }>;
 
 // Tek maç satırı. Saat sıralamasında lig adı da (logosuyla) takımların altında yazar.
-function MatchRow({ m, date, showLeague }: { m: ListMatch; date: string; showLeague: boolean }) {
+function MatchRow({ m, date, showLeague, locale }: { m: ListMatch; date: string; showLeague: boolean; locale: Locale }) {
   // Çevirisi olmayan ham durum kodları (1st_half gibi) gösterilmez
-  const label = statusLabel(m.status);
+  const label = statusLabel(m.status, locale);
   const showLabel = label && label !== m.status;
   return (
     <Link
       href={`/matches/${m.id}?date=${date}`}
       className="group flex items-center gap-4 px-(--card-spacing) py-3.5 text-lg transition-colors hover:bg-[var(--yellow)]"
     >
-      <span className="poster shrink-0 rounded-full bg-foreground px-2.5 py-0.5 text-base tabular-nums text-white">{formatTime(m.eventDate)}</span>
+      <span className="poster shrink-0 rounded-full bg-foreground px-2.5 py-0.5 text-base tabular-nums text-white">{formatTime(m.eventDate, locale)}</span>
       {/* Mobilde takımlar alt alta, masaüstünde yan yana */}
       <span className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <span className="flex min-w-0 items-center gap-2.5">
@@ -74,12 +101,17 @@ function MatchRow({ m, date, showLeague }: { m: ListMatch; date: string; showLea
 }
 
 type ListSort = "lig" | "saat";
-const LIST_SORTS: { key: ListSort; label: string }[] = [
-  { key: "lig", label: "Lig" },
-  { key: "saat", label: "Saat" },
-];
+const LIST_SORTS: ListSort[] = ["lig", "saat"];
 
-export default async function MatchListPage({ searchParams }: { searchParams: Promise<{ date?: string; sort?: string }> }) {
+type PageProps = { searchParams: Promise<{ date?: string; sort?: string }> };
+
+export default async function MatchListPage(props: PageProps) {
+  const locale = await getLocale();
+  return withLocale(locale, () => render(props, locale));
+}
+
+async function render({ searchParams }: PageProps, locale: Locale) {
+  const t = M[locale];
   const params = await searchParams;
   const date = parseDateParam(params.date);
   const sort: ListSort = params.sort === "saat" ? "saat" : "lig";
@@ -100,33 +132,33 @@ export default async function MatchListPage({ searchParams }: { searchParams: Pr
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-9 px-4 py-8 sm:px-8 sm:py-12">
       {/* Tarih seçimi üst menüdeki gün şeridinde */}
-      <h1>{date === todayTR() ? "Bugünün maçları" : "Günün maçları"}</h1>
+      <h1>{date === todayTR() ? t.today : t.day}</h1>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-xl font-bold">
-            {formatLongDate(date)}{" "}
-            <span className="marker ml-1 inline-block -rotate-2 rounded-full bg-[var(--yellow)] px-3 text-2xl">{matches.length} maç</span>
+            {formatLongDate(date, locale)}{" "}
+            <span className="marker ml-1 inline-block -rotate-2 rounded-full bg-[var(--yellow)] px-3 text-2xl">{t.matches(matches.length)}</span>
           </p>
           <div className="flex rounded-full border-2 border-foreground bg-white p-1 shadow-[3px_3px_0_var(--ink)] text-sm">
-            {LIST_SORTS.map((o) => (
+            {LIST_SORTS.map((key) => (
               <Link
-                key={o.key}
-                href={`/?date=${date}${o.key === "saat" ? "&sort=saat" : ""}`}
+                key={key}
+                href={`/?date=${date}${key === "saat" ? "&sort=saat" : ""}`}
                 scroll={false}
                 className={cn(
                   "rounded-full px-3.5 py-1 font-bold transition-colors",
-                  sort === o.key ? "bg-foreground text-white" : "text-muted-foreground hover:text-foreground",
+                  sort === key ? "bg-foreground text-white" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {o.label}
+                {t.sorts[key]}
               </Link>
             ))}
           </div>
         </div>
         {matches.length > 0 && (
           <Link href={`/trends?date=${date}`} className={buttonVariants({ size: "sm" })}>
-            Günün trendleri
+            {t.trends}
           </Link>
         )}
       </div>
@@ -134,7 +166,7 @@ export default async function MatchListPage({ searchParams }: { searchParams: Pr
       {matches.length === 0 && (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            Bu tarihte takip edilen turnuvalarda maç yok.
+            {t.none}
           </CardContent>
         </Card>
       )}
@@ -146,7 +178,7 @@ export default async function MatchListPage({ searchParams }: { searchParams: Pr
             {[...matches]
               .sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime() || byLeaguePopularity(a.league.name, b.league.name))
               .map((m) => (
-                <MatchRow key={m.id} m={m} date={date} showLeague />
+                <MatchRow key={m.id} m={m} date={date} showLeague locale={locale} />
               ))}
           </CardContent>
         </Card>
@@ -165,7 +197,7 @@ export default async function MatchListPage({ searchParams }: { searchParams: Pr
               </CardHeader>
               <CardContent className="divide-y-2 divide-dashed p-0">
                 {list.map((m) => (
-                  <MatchRow key={m.id} m={m} date={date} showLeague={false} />
+                  <MatchRow key={m.id} m={m} date={date} showLeague={false} locale={locale} />
                 ))}
               </CardContent>
             </Card>

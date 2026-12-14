@@ -10,10 +10,11 @@ import { analysisOptions, DEFAULT_SAMPLE, sampleFromParams, sampleParams, type S
 import { SampleBar } from "@/components/sample-bar";
 import { analyzeMatch, type RateSummary } from "@/lib/analysis";
 import { sideCaption, trendTitle } from "@/lib/trend-labels";
+import { trendName } from "@/lib/trend-config";
 import { cn } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { statusLabel } from "@/lib/status";
-import { formatTime, matchDayKey, TZ } from "@/lib/dates";
+import { formatDate, formatTime, matchDayKey } from "@/lib/dates";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MatchStrip } from "@/components/match-strip";
@@ -30,21 +31,116 @@ import { h2hFilterFromParams, h2hFilterParams, type H2HFilter } from "@/lib/engi
 import { loadH2HPlayers } from "@/lib/h2h-players-loader";
 import { PredictionCard } from "@/components/prediction-card";
 import { MatchStatsCard } from "@/components/match-stats-card";
-import { predictMatch } from "@/lib/prediction";
 import { PlayerBoard } from "@/components/player-board";
 import { loadPlayerBoard } from "@/lib/player-board";
 import { isNationalTeamLeague } from "@/lib/engine/leagues";
 import { loadMatchExtras, loadMatchSocial } from "@/lib/extras";
 import { FunFactsCard, MatchSocialCard, RefereeCard } from "@/components/match-info-cards";
-import { loadMatchInsights, startersForModel } from "@/lib/match-insights";
+import { loadPredictionAndInsights } from "@/lib/match-insights";
 import { MatchInsightsCard } from "@/components/match-insights-card";
+import { defineMessages, type Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { withLocale } from "@/i18n/context";
 
 export const dynamic = "force-dynamic";
 
+const M = defineMessages(
+  {
+    notFound: "Maç bulunamadı · Gokostats",
+    descFinished: (title: string, league: string, day: string) =>
+      `${title} (${league}, ${day}): maç istatistikleri, oyuncu performansları, form ve aralarındaki maçlar.`,
+    descUpcoming: (title: string, league: string, day: string) =>
+      `${title} maç analizi (${league}, ${day}): skor tahmini, gol ve asist olasılıkları, form, trendler, kadrolar ve aralarındaki maçlar.`,
+    noData: "Veri yok",
+    lowSample: "Az maç",
+    sections: {
+      trendler: "Trendler",
+      icgoruler: "İçgörüler",
+      tahmin: "Skor tahmini",
+      aralarinda: "Aralarında",
+      takimlar: "Takımlar",
+      kadrolar: "Kadrolar",
+      tablo: "Oyuncu tablosu",
+    } as Record<string, string>,
+    sectionsLabel: "Bölümler",
+    atHome: "Evinde",
+    away: "Deplasmanda",
+    back: "← Maç listesi",
+    homeTag: "Ev sahibi",
+    awayTag: "Deplasman",
+    finished: "Bitti",
+    compare: "Takımları karşılaştır →",
+    trends: "Trendler",
+    trendsIntro: (n: number) => `Son ${n} maçta eşiği geçen istatistikler. En soldaki kutucuk en son maçtır.`,
+    noPicks: "Bu maçta eşiği geçen bir istatistik yok.",
+    team: "Takım",
+    player: "Oyuncu",
+    teamStats: "Takım istatistikleri",
+    teamStatsAll: (n: number) => `Her takımın son ${n} maçı. Çubuktaki dikey çizgi eşiği gösterir.`,
+    teamStatsVenue: (n: number) =>
+      `Ev sahibinin son ${n} iç saha, deplasman takımının son ${n} deplasman maçı. Çubuktaki dikey çizgi eşiği gösterir.`,
+    lastMatches: (team: string, n: number, venue: "home" | "away" | null) =>
+      `${team}: son ${n} ${venue === "home" ? "iç saha " : venue === "away" ? "deplasman " : ""}maç`,
+    show: "Göster",
+    hide: "Gizle",
+    boardTitle: "Oyuncu tablosu",
+    boardIntro: "İstatistiği, maç sayısını ve eşiği seç; her oyuncunun son maçlarında eşiği kaç kez geçtiğini gör.",
+    noPlayerStats: "Bu turnuvada oyuncu istatistikleri tutulmuyor; yalnızca takım istatistikleri gösteriliyor.",
+  },
+  {
+    notFound: "Match not found · Gokostats",
+    descFinished: (title: string, league: string, day: string) =>
+      `${title} (${league}, ${day}): match stats, player performances, form and head-to-head record.`,
+    descUpcoming: (title: string, league: string, day: string) =>
+      `${title} match preview (${league}, ${day}): score prediction, goal and assist probabilities, form, trends, line-ups and head-to-head record.`,
+    noData: "No data",
+    lowSample: "Few matches",
+    sections: {
+      trendler: "Trends",
+      icgoruler: "Insights",
+      tahmin: "Prediction",
+      aralarinda: "Head to head",
+      takimlar: "Teams",
+      kadrolar: "Line-ups",
+      tablo: "Player table",
+    },
+    sectionsLabel: "Sections",
+    atHome: "At home",
+    away: "Away",
+    back: "← Match list",
+    homeTag: "Home",
+    awayTag: "Away",
+    finished: "Full time",
+    compare: "Compare the teams →",
+    trends: "Trends",
+    trendsIntro: (n: number) => `Stats that passed the threshold in the last ${n} matches. The leftmost box is the latest match.`,
+    noPicks: "No stat passes the threshold in this match.",
+    team: "Team",
+    player: "Player",
+    teamStats: "Team stats",
+    teamStatsAll: (n: number) => `Each team's last ${n} matches. The vertical line on each bar marks the threshold.`,
+    teamStatsVenue: (n: number) =>
+      `The home team's last ${n} home matches and the away team's last ${n} away matches. The vertical line on each bar marks the threshold.`,
+    lastMatches: (team: string, n: number, venue: "home" | "away" | null) =>
+      `${team}: last ${n} ${venue === "home" ? "home " : venue === "away" ? "away " : ""}matches`,
+    show: "Show",
+    hide: "Hide",
+    boardTitle: "Player table",
+    boardIntro: "Pick a stat, number of matches and threshold to see how often each player has reached it recently.",
+    noPlayerStats: "Player stats are not tracked in this competition; only team stats are shown.",
+  },
+);
+
 // Sekme başlığı: "Tottenham Hotspur – Coventry City" (bittiyse skorla); açıklama arama sonuçları ve paylaşımlar için
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const locale = await getLocale();
+  return withLocale(locale, () => metadataFor(params, locale));
+}
+
+async function metadataFor(params: Promise<{ id: string }>, locale: Locale): Promise<Metadata> {
+  const t = M[locale];
   const { id } = await params;
-  const missing = { title: { absolute: "Maç bulunamadı · Gokostats" }, robots: { index: false } };
+  const missing = { title: { absolute: t.notFound }, robots: { index: false } };
   if (!/^\d+$/.test(id)) return missing;
   const m = await prisma.match.findUnique({
     where: { id: Number(id) },
@@ -57,10 +153,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const finished = m.status === "finished";
   const score = finished ? ` ${m.homeScore}-${m.awayScore} ` : " – ";
   const title = `${m.homeTeam.name}${score}${m.awayTeam.name}`;
-  const day = m.eventDate.toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" });
-  const description = finished
-    ? `${m.homeTeam.name} ${m.homeScore}-${m.awayScore} ${m.awayTeam.name} (${m.league.name}, ${day}): maç istatistikleri, oyuncu performansları, form ve aralarındaki maçlar.`
-    : `${m.homeTeam.name} – ${m.awayTeam.name} maç analizi (${m.league.name}, ${day}): skor tahmini, gol ve asist olasılıkları, form, trendler, kadrolar ve aralarındaki maçlar.`;
+  const day = formatDate(m.eventDate, locale, { day: "numeric", month: "long", year: "numeric" });
+  const description = finished ? t.descFinished(title, m.league.name, day) : t.descUpcoming(title, m.league.name, day);
   return {
     title: { absolute: `${title} · Gokostats` },
     description,
@@ -69,55 +163,55 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   };
 }
 
-const formatDateTime = (d: Date) =>
-  d.toLocaleString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", weekday: "long", hour: "2-digit", minute: "2-digit" });
+const formatDateTime = (d: Date, locale: Locale) =>
+  formatDate(d, locale, { day: "numeric", month: "long", weekday: "long", hour: "2-digit", minute: "2-digit" });
 
 // Karne satırı: üstte etiket, x/y ve vurgulu yüzde (az maç varsa belirtilir); altta tam genişlikte maç şeridi
 // show: oyuncu trendlerinde kutucukta skor yerine oyuncunun o maçtaki sayısı
-function RateLine({ label, s, slots, show = "score" }: { label: React.ReactNode; s: RateSummary; slots: number; show?: "score" | "value" }) {
+function RateLine({
+  label, s, slots, show = "score", locale,
+}: { label: React.ReactNode; s: RateSummary; slots: number; show?: "score" | "value"; locale: Locale }) {
+  const t = M[locale];
   return (
     <div>
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 truncate text-base font-bold sm:text-lg">{label}</span>
         {s.total === 0 ? (
-          <span className="text-sm text-muted-foreground">Veri yok</span>
+          <span className="text-sm text-muted-foreground">{t.noData}</span>
         ) : (
           <>
             <span className="text-sm tabular-nums text-muted-foreground">
               {s.hits}/{s.total}
             </span>
             {s.lowSample ? (
-              <span className="rounded-full border-2 border-foreground bg-white px-2 text-xs font-bold">Az maç</span>
+              <span className="rounded-full border-2 border-foreground bg-white px-2 text-xs font-bold">{t.lowSample}</span>
             ) : (
-              <RatePercent rate={s.rate} className="poster text-right text-2xl font-normal sm:w-20 sm:text-3xl" />
+              <RatePercent rate={s.rate} locale={locale} className="poster text-right text-2xl font-normal sm:w-20 sm:text-3xl" />
             )}
           </>
         )}
       </div>
-      {s.total > 0 && <MatchStrip evidence={s.evidence} slots={slots} show={show} />}
+      {s.total > 0 && <MatchStrip evidence={s.evidence} slots={slots} show={show} locale={locale} />}
     </div>
   );
 }
 
 // Sayfa içi atlama menüsü
-const SECTIONS = [
-  { id: "trendler", label: "Trendler" },
-  { id: "icgoruler", label: "İçgörüler" },
-  { id: "tahmin", label: "Skor tahmini" },
-  { id: "aralarinda", label: "Aralarında" },
-  { id: "takimlar", label: "Takımlar" },
-  { id: "kadrolar", label: "Kadrolar" },
-  { id: "tablo", label: "Oyuncu tablosu" },
-];
+const SECTIONS = ["trendler", "icgoruler", "tahmin", "aralarinda", "takimlar", "kadrolar", "tablo"];
 const POPS = ["var(--purple)", "var(--pink)", "var(--blue)", "var(--yellow)"];
 
-export default async function MatchDetailPage({
-  params,
-  searchParams,
-}: {
+type PageProps = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ date?: string; n?: string; team?: string; player?: string; esik?: string; h2h?: string; h2hn?: string }>;
-}) {
+};
+
+export default async function MatchDetailPage(props: PageProps) {
+  const locale = await getLocale();
+  return withLocale(locale, () => render(props, locale));
+}
+
+async function render({ params, searchParams }: PageProps, locale: Locale) {
+  const t = M[locale];
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const defaults = DEFAULT_SAMPLE;
   // Maça özel seçim (adres çubuğu): son maç sayısı, form türü, eşik
@@ -139,14 +233,9 @@ export default async function MatchDetailPage({
   };
 
   const generalForm = sample.teamMode === "all";
-  // Skor tahmini ilk 11'leri (kesin ya da tahmini) hesaba katar; oyuncu içgörüleri tahminin gol beklentisini kullanır
-  const predictionAndInsights = predictMatch(a.matchId, { starters: startersForModel(a) }).then(async (p) => ({
-    prediction: p,
-    insights: await loadMatchInsights(a, p).catch((e) => {
-      console.error("Maç içgörüleri hesaplanamadı", e);
-      return null;
-    }),
-  }));
+  // Skor tahmini ilk 11'leri (kesin ya da tahmini) hesaba katar; oyuncu içgörüleri tahminin gol beklentisini kullanır.
+  // İkisi birlikte ortak önbellekte (bkz. lib/match-insights).
+  const predictionAndInsights = loadPredictionAndInsights(a);
   const [match, h2h, { prediction, insights }, h2hPlayers, board, extras, social] = await Promise.all([
     prisma.match.findUnique({
       where: { id: a.matchId },
@@ -168,7 +257,7 @@ export default async function MatchDetailPage({
   ]);
   const finished = match?.status === "finished";
   // Çevirisi olmayan ham durum kodları (1st_half gibi) gösterilmez
-  const label = match && statusLabel(match.status) !== match.status ? statusLabel(match.status) : "";
+  const label = match && statusLabel(match.status, locale) !== match.status ? statusLabel(match.status, locale) : "";
 
   const teamRows = a.teamTrends;
   const teamPicks = teamRows.filter((t) => t.recommended);
@@ -178,11 +267,11 @@ export default async function MatchDetailPage({
 
   const hasSquad = a.squads.home.source !== "NONE" || a.squads.away.source !== "NONE";
 
-  const kickoff = finished && match ? `${match.homeScore} - ${match.awayScore}` : formatTime(a.eventDate);
+  const kickoff = finished && match ? `${match.homeScore} - ${match.awayScore}` : formatTime(a.eventDate, locale);
 
   // Trend kartında takım satırının etiketi: ad + (tek takıma bakan trendde) "Kazandı / Kaybetti", saha modunda "Evinde / Deplasmanda"
-  const lineLabel = (t: (typeof teamRows)[number], which: "home" | "away") => {
-    const note = sideCaption(t, which) ?? (generalForm ? null : which === "home" ? "Evinde" : "Deplasmanda");
+  const lineLabel = (tr: (typeof teamRows)[number], which: "home" | "away") => {
+    const note = sideCaption(tr, which, locale) ?? (generalForm ? null : which === "home" ? t.atHome : t.away);
     return (
       <>
         {which === "home" ? a.homeTeam.name : a.awayTeam.name}
@@ -240,7 +329,7 @@ export default async function MatchDetailPage({
         }}
       />
       <Link href={`/?date=${matchDayKey(a.eventDate)}`} className="pop inline-block rounded-full bg-[var(--yellow)] px-4 py-1.5 text-sm font-bold">
-        ← Maç listesi
+        {t.back}
       </Link>
 
       {/* VS posteri: sol yarı ev sahibi (mavi), sağ yarı deplasman (pembe), ortada skor/saat sticker'ı */}
@@ -253,21 +342,21 @@ export default async function MatchDetailPage({
         <div className="relative px-3 py-7 sm:px-10 sm:py-12">
           <p className="relative z-10 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-full border-2 border-foreground bg-white px-4 py-1 text-center text-sm font-bold shadow-[3px_3px_0_var(--ink)] sm:text-base">
             <LeagueLogo id={a.leagueId} name={a.leagueName} size={22} />
-            {a.leagueName} · {formatDateTime(a.eventDate)}
+            {a.leagueName} · {formatDateTime(a.eventDate, locale)}
           </p>
           <div className="mt-8 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-8">
-            {side(a.homeTeam, "Ev sahibi", "left")}
+            {side(a.homeTeam, t.homeTag, "left")}
             <div className="relative z-10 flex flex-col items-center gap-2">
               <div className="poster -rotate-3 whitespace-nowrap rounded-2xl border-[3px] border-foreground bg-[var(--yellow)] px-2 py-1 text-3xl tabular-nums shadow-[5px_5px_0_var(--ink)] sm:px-6 sm:py-2 sm:text-7xl">
                 {kickoff}
               </div>
-              {!finished && label ? <Badge variant="secondary">{label}</Badge> : <span className="marker text-2xl text-white sm:text-3xl">{finished ? "Bitti" : "vs"}</span>}
+              {!finished && label ? <Badge variant="secondary">{label}</Badge> : <span className="marker text-2xl text-white sm:text-3xl">{finished ? t.finished : "vs"}</span>}
             </div>
-            {side(a.awayTeam, "Deplasman", "right")}
+            {side(a.awayTeam, t.awayTag, "right")}
           </div>
           <div className="relative z-10 mt-8 text-center">
             <Link href={`/compare?a=${a.homeTeam.id}&b=${a.awayTeam.id}`} className="pop inline-block rounded-full bg-white px-5 py-1.5 font-bold">
-              Takımları karşılaştır →
+              {t.compare}
             </Link>
           </div>
         </div>
@@ -275,19 +364,19 @@ export default async function MatchDetailPage({
 
       {/* Atlama menüsü + analiz ayarı */}
       <div className="space-y-4">
-        <nav className="flex flex-wrap gap-2" aria-label="Bölümler">
-          {SECTIONS.filter((x) => (x.id !== "tahmin" || prediction) && (x.id !== "icgoruler" || insights) && (x.id !== "kadrolar" || hasSquad) && (x.id !== "tablo" || board.length > 0)).map((x, i) => (
+        <nav className="flex flex-wrap gap-2" aria-label={t.sectionsLabel}>
+          {SECTIONS.filter((x) => (x !== "tahmin" || prediction) && (x !== "icgoruler" || insights) && (x !== "kadrolar" || hasSquad) && (x !== "tablo" || board.length > 0)).map((x, i) => (
             <a
-              key={x.id}
-              href={`#${x.id}`}
+              key={x}
+              href={`#${x}`}
               style={{ "--tw-shadow-color": POPS[i % 4] } as React.CSSProperties}
               className="poster rounded-full border-2 border-foreground bg-white px-4 py-1 text-lg shadow-[3px_3px_0_var(--tw-shadow-color)] transition-transform hover:-translate-y-0.5 hover:-rotate-2 hover:bg-[var(--yellow)]"
             >
-              {x.label}
+              {t.sections[x]}
             </a>
           ))}
         </nav>
-        <SampleBar value={sample} defaults={defaults} hrefFor={hrefFor} />
+        <SampleBar value={sample} defaults={defaults} hrefFor={hrefFor} locale={locale} />
       </div>
 
       {/* Biten maçın istatistikleri */}
@@ -314,32 +403,32 @@ export default async function MatchDetailPage({
       <section id="trendler" className="scroll-mt-36">
         <Card>
           <CardHeader className="space-y-1">
-            <CardTitle className="text-xl">Trendler</CardTitle>
-            <p className="text-muted-foreground">Son {sample.size} maçta eşiği geçen istatistikler. En soldaki kutucuk en son maçtır.</p>
+            <CardTitle className="text-xl">{t.trends}</CardTitle>
+            <p className="text-muted-foreground">{t.trendsIntro(sample.size)}</p>
           </CardHeader>
           <CardContent className="space-y-6">
             {teamPicks.length === 0 && playerPicks.length === 0 && (
-              <p className="text-muted-foreground">Bu maçta eşiği geçen bir istatistik yok.</p>
+              <p className="text-muted-foreground">{t.noPicks}</p>
             )}
-            {teamPicks.map((t, i) => {
-              const slots = Math.max(t.home.evidence.length, t.away.evidence.length);
+            {teamPicks.map((tp, i) => {
+              const slots = Math.max(tp.home.evidence.length, tp.away.evidence.length);
               // Tek takıma bakan trendde kararı veren takım üstte
-              const order = t.side === "AWAY" ? (["away", "home"] as const) : (["home", "away"] as const);
+              const order = tp.side === "AWAY" ? (["away", "home"] as const) : (["home", "away"] as const);
               return (
                 <article
-                  key={t.code}
+                  key={tp.code}
                   style={{ "--pop": POPS[i % 4] } as React.CSSProperties}
                   className="rounded-2xl border-[2.5px] border-foreground bg-white p-4 shadow-[5px_5px_0_var(--pop)] sm:p-5"
                 >
                   <div className="mb-3 flex flex-wrap items-center gap-3">
                     <h3 className="poster -rotate-1 rounded-xl bg-foreground px-3 py-0.5 text-2xl text-white sm:text-3xl">
-                      {trendTitle(t, a.homeTeam.name, a.awayTeam.name)}
+                      {trendTitle(tp, a.homeTeam.name, a.awayTeam.name, locale)}
                     </h3>
-                    <Badge variant="secondary">Takım</Badge>
+                    <Badge variant="secondary">{t.team}</Badge>
                   </div>
                   <StripGroup className="space-y-2">
                     {order.map((which) => (
-                      <RateLine key={which} label={lineLabel(t, which)} s={t[which]} slots={slots} />
+                      <RateLine key={which} label={lineLabel(tp, which)} s={tp[which]} slots={slots} locale={locale} />
                     ))}
                   </StripGroup>
                 </article>
@@ -354,8 +443,8 @@ export default async function MatchDetailPage({
                     className="rounded-2xl border-[2.5px] border-foreground bg-white p-4 shadow-[5px_5px_0_var(--pop)]"
                   >
                     <div className="mb-2 flex items-center gap-2">
-                      <h3 className="poster -rotate-1 rounded-xl bg-foreground px-3 py-0.5 text-xl text-white">{p.name}</h3>
-                      <Badge variant="secondary">Oyuncu</Badge>
+                      <h3 className="poster -rotate-1 rounded-xl bg-foreground px-3 py-0.5 text-xl text-white">{trendName(p.code, locale)}</h3>
+                      <Badge variant="secondary">{t.player}</Badge>
                     </div>
                     <RateLine
                       label={
@@ -369,6 +458,7 @@ export default async function MatchDetailPage({
                       s={p.summary}
                       slots={0}
                       show="value"
+                      locale={locale}
                     />
                   </article>
                 ))}
@@ -416,31 +506,27 @@ export default async function MatchDetailPage({
       <section id="takimlar" className="scroll-mt-36">
         <Card>
           <CardHeader className="space-y-1">
-            <CardTitle className="text-xl">Takım istatistikleri</CardTitle>
-            <p className="text-muted-foreground">
-              {generalForm
-                ? `Her takımın son ${sample.size} maçı. Çubuktaki dikey çizgi eşiği gösterir.`
-                : `Ev sahibinin son ${sample.size} iç saha, deplasman takımının son ${sample.size} deplasman maçı. Çubuktaki dikey çizgi eşiği gösterir.`}
-            </p>
+            <CardTitle className="text-xl">{t.teamStats}</CardTitle>
+            <p className="text-muted-foreground">{generalForm ? t.teamStatsAll(sample.size) : t.teamStatsVenue(sample.size)}</p>
           </CardHeader>
           <CardContent className="space-y-5">
             <TeamTrendGrid trends={teamRows} home={a.homeTeam} away={a.awayTeam} />
 
             {/* Maç maç döküm */}
             {[
-              { team: a.homeTeam, key: "home" as const, venue: "iç saha " },
-              { team: a.awayTeam, key: "away" as const, venue: "deplasman " },
-            ].map(({ team, key, venue }) => (
+              { team: a.homeTeam, key: "home" as const },
+              { team: a.awayTeam, key: "away" as const },
+            ].map(({ team, key }) => (
               <details key={team.id} className="group rounded-2xl border-2 border-foreground bg-secondary/50 px-4 py-3">
                 <summary className="flex cursor-pointer items-center gap-2 text-lg font-extrabold">
                   <TeamLogo id={team.id} name={team.name} size={24} />
-                  {team.name}: son {sample.size} {generalForm ? "" : venue}maç
-                  <span className="ml-auto text-sm font-semibold text-muted-foreground group-open:hidden">Göster</span>
-                  <span className="ml-auto hidden text-sm font-semibold text-muted-foreground group-open:inline">Gizle</span>
+                  {t.lastMatches(team.name, sample.size, generalForm ? null : key)}
+                  <span className="ml-auto text-sm font-semibold text-muted-foreground group-open:hidden">{t.show}</span>
+                  <span className="ml-auto hidden text-sm font-semibold text-muted-foreground group-open:inline">{t.hide}</span>
                 </summary>
                 <div className="mt-3">
                   <EvidenceTable
-                    columns={a.teamTrends.map((t) => ({ name: trendTitle(t, a.homeTeam.name, a.awayTeam.name), evidence: t[key].evidence }))}
+                    columns={a.teamTrends.map((tt) => ({ name: trendTitle(tt, a.homeTeam.name, a.awayTeam.name, locale), evidence: tt[key].evidence }))}
                   />
                 </div>
               </details>
@@ -461,8 +547,8 @@ export default async function MatchDetailPage({
         <section id="tablo" className="scroll-mt-36">
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Oyuncu tablosu</CardTitle>
-              <p className="text-muted-foreground">İstatistiği, maç sayısını ve eşiği seç; her oyuncunun son maçlarında eşiği kaç kez geçtiğini gör.</p>
+              <CardTitle className="text-xl">{t.boardTitle}</CardTitle>
+              <p className="text-muted-foreground">{t.boardIntro}</p>
             </CardHeader>
             <CardContent>
               <PlayerBoard home={a.homeTeam} away={a.awayTeam} players={board} national={isNationalTeamLeague(a.leagueId)} />
@@ -474,7 +560,7 @@ export default async function MatchDetailPage({
       {!a.playerStatsEnabled && (
         <Card>
           <CardContent className="py-6 text-center text-muted-foreground">
-            Bu turnuvada oyuncu istatistikleri tutulmuyor; yalnızca takım istatistikleri gösteriliyor.
+            {t.noPlayerStats}
           </CardContent>
         </Card>
       )}

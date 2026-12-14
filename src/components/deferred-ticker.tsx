@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import { TickerStrip } from "@/components/ticker";
 import type { TickerItem } from "@/lib/ticker";
+import { useI18n } from "@/i18n/client";
 
 export function DeferredTicker({ fallback }: { fallback: TickerItem[] }) {
   const [items, setItems] = useState(fallback);
+  const { locale } = useI18n();
 
   useEffect(() => {
     let cancelled = false;
     const load = () =>
-      fetch("/api/ticker")
+      fetch(`/api/ticker?lang=${locale}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data: TickerItem[] | null) => {
           if (!cancelled && data?.length) setItems(data);
@@ -27,7 +29,7 @@ export function DeferredTicker({ fallback }: { fallback: TickerItem[] }) {
       cancelled = true;
       window.removeEventListener("load", start);
     };
-  }, []);
+  }, [locale]);
 
   return <TickerStrip items={items} />;
 }

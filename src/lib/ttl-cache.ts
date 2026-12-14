@@ -1,13 +1,18 @@
 // Süreli bellek önbelleği: ağır hesapları (maç analizi) birkaç dakika saklar.
 // Promise saklanır: aynı anda gelen istekler aynı hesabı bekler, iki kez hesaplanmaz.
 // globalThis üzerinde durur ki geliştirme modunda dosya kaydedince (HMR) sıfırlanmasın.
+// Hesaplar metin üretebildiği için (takım adları, açıklamalar) anahtar dile göre ayrılır: İngilizce "en:" önekiyle.
+import { currentLocale } from "../i18n/context";
 type Entry = { at: number; value: Promise<unknown> };
 
 const g = globalThis as unknown as { __statsCache?: Map<string, Entry> };
 const store = (g.__statsCache ??= new Map<string, Entry>());
 const MAX_ENTRIES = 3000;
 
-export function cached<T>(key: string, ttlMs: number, compute: () => Promise<T>): Promise<T> {
+export const localeKey = (key: string) => (currentLocale() === "tr" ? key : `${currentLocale()}:${key}`);
+
+export function cached<T>(baseKey: string, ttlMs: number, compute: () => Promise<T>): Promise<T> {
+  const key = localeKey(baseKey);
   const now = Date.now();
   const hit = store.get(key);
   if (hit && now - hit.at < ttlMs) return hit.value as Promise<T>;

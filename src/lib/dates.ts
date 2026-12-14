@@ -31,9 +31,18 @@ export const dayRange = (date: string) => ({
   end: new Date(`${shiftDate(date, 1)}T06:00:00+03:00`),
 });
 
-export const formatTime = (d: Date) => d.toLocaleTimeString("tr-TR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+// Ekran dili (i18n/config'deki Locale; burası istemci bileşenlerinde de kullanıldığı için düz tip)
+type Lang = "tr" | "en";
+const INTL = { tr: "tr-TR", en: "en-GB" } as const;
 
-export const formatLongDate = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("tr-TR", {
+export const formatTime = (d: Date, locale: Lang = "tr") =>
+  d.toLocaleTimeString(INTL[locale], { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+
+// Türkiye saatine göre tarih ve saat; options Intl biçimi (gün, ay, saat...)
+export const formatDate = (d: Date | number, locale: Lang, options: Intl.DateTimeFormatOptions) =>
+  new Date(d).toLocaleString(INTL[locale], { timeZone: TZ, ...options });
+
+export const formatLongDate = (date: string, locale: Lang = "tr") =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString(INTL[locale], {
     weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
   });

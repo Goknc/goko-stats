@@ -267,11 +267,12 @@ const lower = (s: string) => s.toLocaleLowerCase("tr");
 // Aramada kullanılır: Türkçe addan veritabanındaki ada
 const COUNTRY_ENTRIES = Object.entries(COUNTRIES).map(([en, tr]) => ({ en, trLower: lower(tr) }));
 
-// "Latvia" → "Letonya"; "Germany U21" → "Almanya U21"; kulüp adları değişmez
-export function trTeam(name: string): string;
-export function trTeam(name: string | null): string | null;
-export function trTeam(name: string | null): string | null {
-  if (!name) return name;
+// "Latvia" → "Letonya"; "Germany U21" → "Almanya U21"; kulüp adları değişmez. İngilizcede özgün ad kalır.
+type Lang = "tr" | "en";
+export function trTeam(name: string, locale?: Lang): string;
+export function trTeam(name: string | null, locale?: Lang): string | null;
+export function trTeam(name: string | null, locale: Lang = "tr"): string | null {
+  if (!name || locale !== "tr") return name;
   const direct = COUNTRIES[name];
   if (direct) return direct;
   const youth = name.match(/^(.+?) (U\d{2})$/);
@@ -282,7 +283,8 @@ export function trTeam(name: string | null): string | null {
 // Ülke adı (oyuncunun uyruğu, lig ülkesi)
 export const trCountry = trTeam;
 
-export function trLeague(name: string): string {
+export function trLeague(name: string, locale: Lang = "tr"): string {
+  if (locale !== "tr") return name;
   return LEAGUES[name] ?? name;
 }
 

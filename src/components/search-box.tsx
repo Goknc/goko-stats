@@ -23,7 +23,7 @@ interface SearchBoxProps {
 }
 
 export function SearchBox({ placeholder: placeholderProp, pickParam, pickKind = "team", className, autoFocus, onNavigate }: SearchBoxProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const placeholder = placeholderProp ?? t.search.placeholder;
   const router = useRouter();
   const pathname = usePathname();
@@ -45,7 +45,7 @@ export function SearchBox({ placeholder: placeholderProp, pickParam, pickKind = 
       setLoading(true);
       try {
         const type = pickParam ? pickKind : "all";
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&type=${type}`, { signal: ctrl.signal });
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&type=${type}&lang=${locale}`, { signal: ctrl.signal });
         const data: { teams: TeamHit[]; players: PlayerHit[] } = await res.json();
         setHits([...data.teams, ...data.players]);
         setActive(-1);
@@ -60,7 +60,7 @@ export function SearchBox({ placeholder: placeholderProp, pickParam, pickKind = 
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [q, pickParam, pickKind]);
+  }, [q, pickParam, pickKind, locale]);
 
   // Dışarı tıklayınca kapanır
   useEffect(() => {

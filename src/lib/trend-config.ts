@@ -80,3 +80,41 @@ export const trendByCode = new Map(TRENDS.map((d) => [d.code, d]));
 
 // Bir maçın liginde hesaplanan trendler
 export const trendsForLeague = (leagueId: number) => TRENDS.filter((d) => !d.excludedLeagues.includes(leagueId));
+
+// İngilizce adlar (Türkçe ad TRENDS'te). Tek takıma bakan trendlerde baştaki "Home" / "Away" maçta takımın adıyla değişir.
+const EN_NAMES: Record<string, string> = {
+  BTTS: "Both teams scored",
+  O25: "3+ goals",
+  O35: "4+ goals",
+  O45: "5+ goals",
+  O55: "6+ goals",
+  U25: "2 goals or fewer",
+  HT_O15: "2+ first-half goals",
+  HT_BTTS: "Both teams scored in the first half",
+  H_WIN: "Home won",
+  H_O15: "Home 2+ goals",
+  H_O25: "Home 3+ goals",
+  A_WIN: "Away won",
+  A_O15: "Away 2+ goals",
+  A_O25: "Away 3+ goals",
+  C_10: "10+ corners",
+  C_11: "11+ corners",
+  C_12: "12+ corners",
+  K_4: "4+ cards",
+  K_5: "5+ cards",
+  K_6: "6+ cards",
+  P_GOAL: "Goals 1+",
+  P_ASSIST: "Assists 1+",
+  P_SOT1: "Shots on target 1+",
+  P_SOT2: "Shots on target 2+",
+  P_SHOT3: "Shots 3+",
+  P_SHOT4: "Shots 4+",
+  P_TKL2: "Tackles 2+",
+  P_TKL3: "Tackles 3+",
+  P_FOUL2: "Fouls 2+",
+  P_YC: "Yellow card",
+};
+
+// Trendin ekrandaki adı (dil: "tr" | "en")
+export const trendName = (code: string, locale: "tr" | "en" = "tr"): string =>
+  (locale === "en" ? EN_NAMES[code] : undefined) ?? trendByCode.get(code)?.name ?? code;

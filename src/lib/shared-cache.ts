@@ -6,7 +6,7 @@
 // unstable_cache sonucu JSON olarak sakladığı için tarihler metne döner: kendimiz işaretleyip geri çeviriyoruz.
 // Next dışında (script, test) unstable_cache çalışmaz; orada doğrudan hesaplanır.
 import { unstable_cache } from "next/cache";
-import { cached } from "./ttl-cache";
+import { cached, localeKey } from "./ttl-cache";
 
 const DATE_TAG = "\u0000date:";
 
@@ -24,7 +24,7 @@ export function decode<T>(text: string): T {
 
 export function sharedCached<T>(key: string, ttlMs: number, compute: () => Promise<T>): Promise<T> {
   return cached(key, ttlMs, async () => {
-    const stored = unstable_cache(async () => encode(await compute()), ["shared", key], { revalidate: Math.max(1, Math.round(ttlMs / 1000)) });
+    const stored = unstable_cache(async () => encode(await compute()), ["shared", localeKey(key)], { revalidate: Math.max(1, Math.round(ttlMs / 1000)) });
     let text: string;
     try {
       text = await stored();

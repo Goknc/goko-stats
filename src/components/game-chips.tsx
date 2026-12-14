@@ -2,6 +2,7 @@
 // aynı dil: SOLDAN SAĞA YENİDEN ESKİYE (en soldaki, sarı noktalı kutucuk en son maç); sığmazsa yana kayar.
 // line verilirse kutucuk o sayıya ulaştıysa nane yeşili, ulaşamadıysa pembe; verilmezse renksiz.
 import Link from "next/link";
+import { getLocale } from "@/i18n/server";
 import { TeamLogo } from "@/components/entity-image";
 import { cn } from "@/lib/utils";
 
@@ -14,13 +15,18 @@ export interface GameChip {
   label: string; // üzerine gelince: tarih, saha, rakip, skor
 }
 
-export function GameChips({ items, line }: { items: GameChip[]; line?: number }) {
+export async function GameChips({ items, line }: { items: GameChip[]; line?: number }) {
+  const locale = await getLocale();
   const hits = line === undefined ? 0 : items.filter((c) => c.value >= line).length;
   return (
     <div
       className="pop-scroll flex gap-1 overflow-x-auto pb-2 pl-0.5 pr-1.5 pt-2"
       role="img"
-      aria-label={line === undefined ? `${items.length} maç` : `${items.length} maçın ${hits} tanesinde gerçekleşti`}
+      aria-label={
+        locale === "en"
+          ? line === undefined ? `${items.length} matches` : `Hit in ${hits} of ${items.length} matches`
+          : line === undefined ? `${items.length} maç` : `${items.length} maçın ${hits} tanesinde gerçekleşti`
+      }
     >
       {/* items en yeniden eskiye gelir */}
       {items.map((c, i) => (

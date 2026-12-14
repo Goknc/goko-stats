@@ -17,7 +17,7 @@ import {
 } from "@/lib/engine/player-extras";
 import { currentStreaks } from "@/lib/engine/streaks";
 import {
-  ageOn, availabilityLabel, footName, formatEur, injuryName, specificPositionName,
+  absence, ageOn, footName, formatEur, specificPositionName,
 } from "@/lib/engine/player-bio";
 import { positionBenchmark } from "@/lib/position-benchmarks";
 import { playerKingHighlights } from "@/lib/kings";
@@ -27,7 +27,11 @@ import {
 } from "@/lib/engine/position-rank";
 import { defaultLine, lineHitRate } from "@/lib/engine/team-metrics";
 import { PLAYER_GRID_STATS, type GridStat } from "@/lib/engine/player-grid";
-import { TRENDS } from "@/lib/trend-config";
+import { TRENDS, trendName } from "@/lib/trend-config";
+import { statLabel as statName } from "@/lib/stat-labels";
+import { getLocale } from "@/i18n/server";
+import { withLocale } from "@/i18n/context";
+import { defineMessages, formatNumber, formatPercent, INTL_LOCALE, type Locale } from "@/i18n/config";
 import { isPlayerStatKey } from "@/lib/engine/trends";
 import { TZ } from "@/lib/dates";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,19 +48,133 @@ export const dynamic = "force-dynamic";
 
 type Search = Partial<Record<"venue" | "comp" | "last" | "stat" | "line", string>>;
 
-const VENUES: { key: ProfileVenue; label: string }[] = [
-  { key: "all", label: "Tümü" },
-  { key: "home", label: "İç saha" },
-  { key: "away", label: "Deplasman" },
+const M = defineMessages(
+  {
+    all: "Tümü", home: "İç saha", away: "Deplasman", allComps: "Tüm turnuvalar", league: "Lig", europe: "Avrupa",
+    homeShort: "İç", awayShort: "Dış",
+    peers: { G: "kaleciler", D: "defans oyuncuları", M: "orta sahalar", F: "forvetler" } as Record<string, string>,
+    peersDefault: "aynı mevkidekiler",
+    notFound: "Oyuncu bulunamadı · Gokostats",
+    metaTitle: (name: string) => `${name} istatistikleri`,
+    metaDesc: (name: string, team: string | null) =>
+      `${name}${team ? ` (${team})` : ""} son maç istatistikleri: gol, asist, xG, şut, pas, ikili mücadele, kart, kariyer ve transferler.`,
+    topAmong: (peers: string, p: number) => `${peers} arasında ilk %${p}`,
+    success: (p: string) => `${p} başarı`,
+    strongTitle: (peers: string) => `Güncel sezonda ${peers} arasında, 90 dakikada`,
+    topBadge: (p: number) => `İlk %${p}`,
+    perGame: "Maç başına", per90: "90 dk",
+    age: "Yaş", born: (d: string) => `Doğum: ${d}`, height: "Boy", foot: "Ayak", nationality: "Uyruk", national: "Milli takım",
+    value: "Piyasa değeri", contract: "Sözleşme",
+    jobTitle: "Futbolcu",
+    nextMatch: "Sıradaki maç →", compare: "Karşılaştır →", compareSub: "Başka bir oyuncuyla yan yana",
+    kingsHint: "Güncel sezon toplamında ilk 10", kings: "Krallık vitrini", rankings: (n: number) => `${n} sıralama`,
+    back: (d: string) => `· Tahmini dönüş: ${d}`,
+    streaksHint: "Oynadığı son maçlardan geriye, bütün turnuvalar", streaks: "Seriler",
+    lastN: (n: string) => `Son ${n}`,
+    noGames: "Bu filtrelere uyan maç yok.",
+    apps: "Maç", startsSub: (n: number) => `${n} maçta ilk 11`, minutes: "Dakika", goals: "Gol", assists: "Asist", shots: "Şut",
+    sot: "İsabetli şut", tackles: "Top kapma", avgRating: "Ort. puan",
+    per90Sub: (v: string) => `${v} / 90 dk`, perMatchSub: (v: string) => `${v} / maç`, ratedSub: (n: number) => `${n} maç`, noData: "Veri yok",
+    hlTitle: "Öne çıkan özellikler",
+    hlSub: (n: number) =>
+      `İlk 11 başladığı son ${n} maçta en istikrarlı olduğu istatistikler. Her kutucukta rakip, o maçta yaptığı sayı ve oynadığı dakika yer alır; en soldaki kutucuk en son maçtır.`,
+    hlEmpty: "Öne çıkan özelliklerin hesaplanması için ilk 11 başladığı en az 5 maç gerekiyor.",
+    detTitle: "Detaylı istatistikler",
+    detSub: "Büyük sayı toplamı, altındaki sayılar ilk 11 maçı başına ve 90 dakikadaki ortalamayı gösterir.",
+    detPartial: (n: number, e: number) => ` Detaylı veri ${n} maçın ${e} tanesinde var.`,
+    green: "Yeşil kartlar",
+    greenSub: (peers: string, min: number, n: number) =>
+      ` güncel sezonda ${peers} arasında ilk %20'ye girdiği alanlardır (en az ${min} dakika oynayan ${n} oyuncu içinde, 90 dakika ortalamasına göre).`,
+    strengths: "Güçlü yönleri", ratioLabel: (l: string) => `${l} başarısı`,
+    noExtras: "Bu maçlar için detaylı istatistik (pas, ikili mücadele, hava topu gibi) henüz yok.",
+    chartTitle: "İstatistik grafiği", stat: "İstatistik", threshold: "Eşik", lower: "Eşiği düşür", raise: "Eşiği yükselt", avg: "Ort.",
+    noExtraData: "Bu istatistik için ilk 11 maçlarında detaylı veri yok.",
+    noStarts: "Bu filtrelere uyan, ilk 11'de başladığı maç yok.",
+    chartNote: (stat: string, n: number) =>
+      `${stat}: yalnızca ilk 11'de başladığı maçlar, soldan sağa en yeniden eskiye. ${n} ve üzeri yaptığı maçlar yeşil görünür.`,
+    logTitle: "Maç kaydı",
+    logSub: (n: number) => `Son ${n} maçın dökümü. Tablo yana ve aşağı kayar; maça tıklayınca maç sayfası açılır.`,
+    match: "Maç", score: "Skor", min: "Dk", rating: "Puan", starter: "İlk 11", subOn: "Yedekten girdi",
+    logNote: "* Yedekten girdiği maç; ortalama ve oranlara katılmaz. – işareti o maç için detaylı veri olmadığını gösterir.",
+    noCareer: "Bu oyuncunun kariyer ve transfer geçmişi henüz yüklenmedi.",
+    result: { W: "G", D: "B", L: "M" },
+  },
+  {
+    all: "All", home: "Home", away: "Away", allComps: "All competitions", league: "League", europe: "Europe",
+    homeShort: "H", awayShort: "A",
+    peers: { G: "goalkeepers", D: "defenders", M: "midfielders", F: "forwards" } as Record<string, string>,
+    peersDefault: "players in the same position",
+    notFound: "Player not found · Gokostats",
+    metaTitle: (name: string) => `${name} stats`,
+    metaDesc: (name: string, team: string | null) =>
+      `${name}${team ? ` (${team})` : ""} recent match stats: goals, assists, xG, shots, passes, duels, cards, career and transfers.`,
+    topAmong: (peers: string, p: number) => `Top ${p}% among ${peers}`,
+    success: (p: string) => `${p} success`,
+    strongTitle: (peers: string) => `Among ${peers} this season, per 90 minutes`,
+    topBadge: (p: number) => `Top ${p}%`,
+    perGame: "Per match", per90: "Per 90",
+    age: "Age", born: (d: string) => `Born: ${d}`, height: "Height", foot: "Foot", nationality: "Nationality", national: "National team",
+    value: "Market value", contract: "Contract",
+    jobTitle: "Footballer",
+    nextMatch: "Next match →", compare: "Compare →", compareSub: "Side by side with another player",
+    kingsHint: "Top 10 in season totals", kings: "Leaderboard showcase", rankings: (n: number) => `${n} ranking${n === 1 ? "" : "s"}`,
+    back: (d: string) => `· Expected back: ${d}`,
+    streaksHint: "Counting back from his latest matches, all competitions", streaks: "Streaks",
+    lastN: (n: string) => `Last ${n}`,
+    noGames: "No matches fit these filters.",
+    apps: "Apps", startsSub: (n: number) => `${n} starts`, minutes: "Minutes", goals: "Goals", assists: "Assists", shots: "Shots",
+    sot: "Shots on target", tackles: "Tackles", avgRating: "Avg rating",
+    per90Sub: (v: string) => `${v} / 90`, perMatchSub: (v: string) => `${v} / match`, ratedSub: (n: number) => `${n} matches`, noData: "No data",
+    hlTitle: "Standout stats",
+    hlSub: (n: number) =>
+      `His most consistent stats over his last ${n} starts. Each tile shows the opponent, his number in that match and the minutes played; the leftmost tile is the latest match.`,
+    hlEmpty: "Standout stats need at least 5 starts.",
+    detTitle: "Detailed stats",
+    detSub: "The big number is the total; the numbers below are the averages per start and per 90 minutes.",
+    detPartial: (n: number, e: number) => ` Detailed data is available for ${e} of ${n} matches.`,
+    green: "Green cards",
+    greenSub: (peers: string, min: number, n: number) =>
+      ` are the areas where he is in the top 20% among ${peers} this season (out of ${n} players with at least ${min} minutes, per 90 minutes).`,
+    strengths: "Strengths", ratioLabel: (l: string) => `${l} (success rate)`,
+    noExtras: "No detailed stats (passes, duels, aerials and so on) for these matches yet.",
+    chartTitle: "Stat chart", stat: "Stat", threshold: "Line", lower: "Lower the line", raise: "Raise the line", avg: "Avg",
+    noExtraData: "No detailed data for this stat in his starts.",
+    noStarts: "No starts fit these filters.",
+    chartNote: (stat: string, n: number) =>
+      `${stat}: starts only, newest to oldest from left to right. Matches where he reached ${n} or more are green.`,
+    logTitle: "Match log",
+    logSub: (n: number) => `Breakdown of the last ${n} matches. The table scrolls sideways and down; click a match to open it.`,
+    match: "Match", score: "Score", min: "Min", rating: "Rating", starter: "Started", subOn: "Came off the bench",
+    logNote: "* Came off the bench; not counted in averages and rates. – means there is no detailed data for that match.",
+    noCareer: "This player's career and transfer history has not been loaded yet.",
+    result: { W: "W", D: "D", L: "L" },
+  },
+);
+type Tx = (typeof M)[Locale];
+
+const venuesOf = (t: Tx): { key: ProfileVenue; label: string }[] => [
+  { key: "all", label: t.all },
+  { key: "home", label: t.home },
+  { key: "away", label: t.away },
 ];
-const COMPS: { key: ProfileComp; label: string }[] = [
-  { key: "all", label: "Tüm turnuvalar" },
-  { key: "league", label: "Lig" },
-  { key: "europe", label: "Avrupa" },
+const compsOf = (t: Tx): { key: ProfileComp; label: string }[] => [
+  { key: "all", label: t.allComps },
+  { key: "league", label: t.league },
+  { key: "europe", label: t.europe },
 ];
+const VENUE_KEYS = [{ key: "all" }, { key: "home" }, { key: "away" }] as const;
+const COMP_KEYS = [{ key: "all" }, { key: "league" }, { key: "europe" }] as const;
 const LASTS = ["5", "10", "20", "40"] as const;
 const POSITIONS: Record<string, string> = { G: "Kaleci", D: "Defans", M: "Orta saha", F: "Forvet" };
-const PEERS: Record<string, string> = { G: "kaleciler", D: "defans oyuncuları", M: "orta sahalar", F: "forvetler" };
+// Maç kaydı sütun adlarının İngilizcesi (statLabel'da olmayan kısaltmalar ve açıklamalar)
+const LOG_EN: Record<string, string> = {
+  "İs. şut": "SoT", "Beklenen gol": "Expected goals", "Beklenen asist": "Expected assists",
+  "İsabetli / toplam pas": "Accurate / total passes", "İsabetli / toplam uzun top": "Accurate / total long balls",
+  "İsabetli / toplam orta": "Accurate / total crosses", "Başarılı / toplam çalım": "Successful / total dribbles",
+  "Kazanılan / toplam ikili mücadele": "Won / total duels", "Kazanılan / toplam hava topu": "Won / total aerial duels",
+  İkili: "Duels", Hava: "Aerials", "Uzakl.": "Clear.", "Top kaz.": "Recov.", Maruz: "Fouled", Sarı: "Yellow", Pas: "Passes",
+};
+const logText = (s: string | undefined, locale: Locale) => (s === undefined || locale !== "en" ? s : (LOG_EN[s] ?? statName(s, "en")));
 // Güçlü yönlerde detay tablosuna ek olarak bakılan temel istatistikler (orta saha ama golcü gibi)
 const CORE_STRENGTH_ROWS: DetailRow[] = [
   { kind: "count", key: "goals", label: "Gol" },
@@ -101,11 +219,11 @@ const LOG_COLUMNS: LogColumn[] = [
   { ...count("saves", "Kurtarış"), goalkeeper: true },
 ];
 
-function logCell(c: LogColumn, g: PlayerPageGame): { text: string; zero: boolean } {
+function logCell(c: LogColumn, g: PlayerPageGame, locale: Locale): { text: string; zero: boolean } {
   if (c.kind === "count") {
     const v = statValue(g, c.key);
     if (v === null) return { text: "–", zero: true };
-    return { text: c.decimals ? fmt(v) : String(v), zero: v === 0 };
+    return { text: c.decimals ? fmt(v, locale) : String(v), zero: v === 0 };
   }
   const w = statValue(g, c.won);
   const o = statValue(g, c.other);
@@ -140,25 +258,30 @@ const HIGHLIGHT_DEFS = TRENDS.filter((t) => t.scope === "PLAYER" && isPlayerStat
 
 const pick = <T extends string>(value: string | undefined, options: readonly { key: T }[], fallback: T): T =>
   options.some((o) => o.key === value) ? (value as T) : fallback;
-const shortDate = (d: number) => new Date(d).toLocaleDateString("tr-TR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit" });
-const fmt = (n: number | null, digits = 2) => (n === null ? "–" : n.toFixed(digits).replace(".", ","));
-const pct = (r: number) => `%${Math.round(r * 100)}`;
+const shortDate = (d: number, locale: Locale) =>
+  new Date(d).toLocaleDateString(INTL_LOCALE[locale], { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit" });
+const fmt = (n: number | null, locale: Locale, digits = 2) =>
+  n === null ? "–" : locale === "en" ? n.toFixed(digits) : n.toFixed(digits).replace(".", ",");
+const pct = (r: number, locale: Locale) => formatPercent(Math.round(r * 100), locale);
 const rateTone = (rate: number) =>
   rate >= 0.8 ? "bg-hit-block text-white" : rate >= 0.6 ? "bg-hit/20 text-hit" : "bg-secondary text-muted-foreground";
-const longDate = (d: Date) => d.toLocaleDateString("tr-TR", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
-const monthYear = (d: Date) => d.toLocaleDateString("tr-TR", { timeZone: "UTC", month: "2-digit", year: "numeric" });
-const gameLabel = (g: PlayerPageGame) =>
-  `${shortDate(g.date)} · ${g.isHome ? "İç" : "Dış"} · ${g.teamName} ${g.goalsFor}-${g.goalsAgainst} ${g.opponentName} · ${g.competition}`;
+const longDate = (d: Date, locale: Locale) =>
+  d.toLocaleDateString(INTL_LOCALE[locale], { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+const monthYear = (d: Date, locale: Locale) => d.toLocaleDateString(INTL_LOCALE[locale], { timeZone: "UTC", month: "2-digit", year: "numeric" });
+const gameLabel = (g: PlayerPageGame, locale: Locale) =>
+  `${shortDate(g.date, locale)} · ${g.isHome ? M[locale].homeShort : M[locale].awayShort} · ${g.teamName} ${g.goalsFor}-${g.goalsAgainst} ${g.opponentName} · ${g.competition}`;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const data = await loadPlayerPage(Number((await params).id));
-  if (!data) return { title: { absolute: "Oyuncu bulunamadı · Gokostats" }, robots: { index: false } };
-  const description = `${data.player.name}${data.team ? ` (${data.team.name})` : ""} son maç istatistikleri: gol, asist, xG, şut, pas, ikili mücadele, kart, kariyer ve transferler.`;
+  const locale = await getLocale();
+  const t = M[locale];
+  const data = await withLocale(locale, async () => loadPlayerPage(Number((await params).id)));
+  if (!data) return { title: { absolute: t.notFound }, robots: { index: false } };
+  const description = t.metaDesc(data.player.name, data.team?.name ?? null);
   return {
-    title: { absolute: `${data.player.name} istatistikleri · Gokostats` },
+    title: { absolute: `${t.metaTitle(data.player.name)} · Gokostats` },
     description,
     alternates: { canonical: `/players/${data.player.id}` },
-    openGraph: { title: `${data.player.name} istatistikleri`, description, url: `/players/${data.player.id}`, type: "profile" },
+    openGraph: { title: t.metaTitle(data.player.name), description, url: `/players/${data.player.id}`, type: "profile" },
   } satisfies Metadata;
 }
 
@@ -174,7 +297,8 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
 
 // Detaylı istatistik kartı: büyük toplam, altında çubuk (oranlı satırda başarı yüzdesi, diğerlerinde mevkisindeki
 // oyuncular arasındaki yeri) ve ilk 11 maçı başına / 90 dakikada ortalamalar. Mevkisinde ilk %20'deyse yeşil ve rozetli.
-function DetailLine({ row, games, share, peers }: { row: DetailRow; games: PlayerPageGame[]; share: number | null; peers: string }) {
+function DetailLine({ row, games, share, peers, locale }: { row: DetailRow; games: PlayerPageGame[]; share: number | null; peers: string; locale: Locale }) {
+  const t = M[locale];
   const strong = share !== null && share <= TOP_SHARE;
   let total: React.ReactNode;
   let perGame: number | null;
@@ -183,10 +307,10 @@ function DetailLine({ row, games, share, peers }: { row: DetailRow; games: Playe
   if (row.kind === "count") {
     const s = summarizeStat(games, row.key);
     if (s.apps === 0) return null;
-    total = fmt(s.total, row.decimals ? 2 : 0);
+    total = fmt(s.total, locale, row.decimals ? 2 : 0);
     perGame = s.perGame;
     per90 = s.per90;
-    if (share !== null) bar = { fill: 1 - share, text: `${peers} arasında ilk %${topPercent(share)}` };
+    if (share !== null) bar = { fill: 1 - share, text: t.topAmong(peers, topPercent(share)) };
   } else {
     const r = successRate(games, row.won, row.other, row.mode);
     if (r.total === 0) return null;
@@ -199,11 +323,11 @@ function DetailLine({ row, games, share, peers }: { row: DetailRow; games: Playe
     );
     perGame = won.perGame;
     per90 = won.per90;
-    if (r.rate !== null) bar = { fill: r.rate, text: `${pct(r.rate)} başarı` };
+    if (r.rate !== null) bar = { fill: r.rate, text: t.success(pct(r.rate, locale)) };
   }
   return (
     <div
-      title={strong ? `Güncel sezonda ${peers} arasında, 90 dakikada` : undefined}
+      title={strong ? t.strongTitle(peers) : undefined}
       className={cn(
         "rounded-2xl border-2 px-3 py-2.5 transition-transform hover:-translate-y-0.5",
         strong ? "border-foreground bg-[#b9f5df] shadow-[3px_3px_0_var(--ink)]" : "border-foreground/20 bg-white",
@@ -211,11 +335,11 @@ function DetailLine({ row, games, share, peers }: { row: DetailRow; games: Playe
     >
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 text-sm font-bold leading-tight">
-          {row.label}
+          {statName(row.label, locale)}
           {strong && (
             <span className="ml-1.5 inline-flex -rotate-2 items-center gap-0.5 whitespace-nowrap rounded-full border-[1.5px] border-foreground bg-[var(--yellow)] px-1.5 text-[11px] font-black">
               <Star className="size-3 fill-foreground" aria-hidden="true" />
-              İlk %{topPercent(share!)}
+              {t.topBadge(topPercent(share!))}
             </span>
           )}
         </span>
@@ -234,10 +358,10 @@ function DetailLine({ row, games, share, peers }: { row: DetailRow; games: Playe
       )}
       <div className="mt-1.5 flex justify-between gap-2 text-xs tabular-nums text-muted-foreground">
         <span>
-          Maç başına <strong className="text-foreground">{fmt(perGame)}</strong>
+          {t.perGame} <strong className="text-foreground">{fmt(perGame, locale)}</strong>
         </span>
         <span>
-          90 dk <strong className="text-foreground">{fmt(per90)}</strong>
+          {t.per90} <strong className="text-foreground">{fmt(per90, locale)}</strong>
         </span>
       </div>
     </div>
@@ -255,11 +379,20 @@ const GROUP_STYLE: Record<string, { icon: typeof Zap; pop: string }> = {
 // Puan rozeti: 7,5+ yeşil, 6,5+ sarı, altı pembe
 const ratingTone = (r: number) => (r >= 7.5 ? "bg-[#b9f5df]" : r >= 6.5 ? "bg-[var(--yellow)]" : "bg-[#ffc2dc]");
 const RESULT_STYLE = { W: "bg-hit-block text-white", D: "bg-[var(--yellow)] text-foreground", L: "bg-miss-block text-white" } as const;
-const RESULT_LETTER = { W: "G", D: "B", L: "M" } as const;
 const resultOf = (g: PlayerPageGame) =>
   g.goalsFor === null || g.goalsAgainst === null ? null : g.goalsFor > g.goalsAgainst ? "W" : g.goalsFor < g.goalsAgainst ? "L" : "D";
 
-export default async function PlayerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
+type PageProps = { params: Promise<{ id: string }>; searchParams: Promise<Search> };
+
+export default async function PlayerPage(props: PageProps) {
+  const locale = await getLocale();
+  return withLocale(locale, () => render(props, locale));
+}
+
+async function render({ params, searchParams }: PageProps, locale: Locale) {
+  const t = M[locale];
+  const VENUES = venuesOf(t);
+  const COMPS = compsOf(t);
   const playerId = Number((await params).id);
   const sp = await searchParams;
   const data = await loadPlayerPage(playerId);
@@ -270,35 +403,42 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
   ]);
   // Krallık sıraları: en fazla 10 rozet (oynadığı her turnuva + tüm ligler, genel ya da mevki sırası)
   const kingBadges = kingRanks.slice(0, 10);
-  const peers = PEERS[data.player.position ?? ""] ?? "aynı mevkidekiler";
+  const peers = t.peers[data.player.position ?? ""] ?? t.peersDefault;
 
   // Profil bilgileri (BSD profili çekilmişse)
   const profile = data.profile;
   const facts: { label: string; value: string; title?: string; teamId?: number }[] = [];
-  if (profile.dateOfBirth) facts.push({ label: "Yaş", value: String(ageOn(profile.dateOfBirth, new Date())), title: `Doğum: ${longDate(profile.dateOfBirth)}` });
-  if (profile.heightCm) facts.push({ label: "Boy", value: `${profile.heightCm} cm` });
-  const foot = footName(profile.preferredFoot);
-  if (foot) facts.push({ label: "Ayak", value: foot });
-  if (profile.nationality) facts.push({ label: "Uyruk", value: trCountry(profile.nationality) });
+  if (profile.dateOfBirth)
+    facts.push({ label: t.age, value: String(ageOn(profile.dateOfBirth, new Date())), title: t.born(longDate(profile.dateOfBirth, locale)) });
+  if (profile.heightCm) facts.push({ label: t.height, value: `${profile.heightCm} cm` });
+  const foot = footName(profile.preferredFoot, locale);
+  if (foot) facts.push({ label: t.foot, value: foot });
+  if (profile.nationality) facts.push({ label: t.nationality, value: trCountry(profile.nationality, locale) });
   if (profile.nationalTeamName && profile.nationalTeamId)
-    facts.push({ label: "Milli takım", value: trTeam(profile.nationalTeamName), teamId: profile.nationalTeamId });
-  const value = formatEur(profile.marketValueEur);
-  if (value) facts.push({ label: "Piyasa değeri", value });
-  if (profile.contractUntil) facts.push({ label: "Sözleşme", value: monthYear(profile.contractUntil), title: longDate(profile.contractUntil) });
-  const injuryLabel = availabilityLabel(profile.availability);
-  const injury = injuryLabel
-    ? { label: injuryLabel, type: injuryName(profile.injuryType), back: profile.injuryReturn ? longDate(profile.injuryReturn) : null }
+    facts.push({ label: t.national, value: trTeam(profile.nationalTeamName, locale), teamId: profile.nationalTeamId });
+  const value = formatEur(profile.marketValueEur, locale);
+  if (value) facts.push({ label: t.value, value });
+  if (profile.contractUntil)
+    facts.push({ label: t.contract, value: monthYear(profile.contractUntil, locale), title: longDate(profile.contractUntil, locale) });
+  const out = absence(profile.availability, profile.injuryType, locale);
+  // Dönüş tarihi teknik karar / milli takım gibi durumlarda anlamsız: yalnızca sakatlık, ceza ve şüphelide
+  const injury = out
+    ? { label: out.label, type: out.detail, back: out.kind !== "other" && profile.injuryReturn ? longDate(profile.injuryReturn, locale) : null }
     : null;
 
   const isKeeper = data.player.position === "G";
   // Grafikte seçilebilen istatistikler: temel + detaylı (kaleci istatistikleri yalnızca kalecide)
   const chartStats: { key: AnyStatKey; label: string; group: string }[] = [
-    ...PLAYER_GRID_STATS.map((s) => ({ key: s.key as AnyStatKey, label: s.label, group: "Temel" })),
-    ...EXTRA_CHART_STATS.filter((s) => !s.goalkeeper || isKeeper).map((s) => ({ key: s.key as AnyStatKey, label: s.label, group: "Detaylı" })),
+    ...PLAYER_GRID_STATS.map((s) => ({ key: s.key as AnyStatKey, label: statName(s.label, locale), group: "Temel" })),
+    ...EXTRA_CHART_STATS.filter((s) => !s.goalkeeper || isKeeper).map((s) => ({
+      key: s.key as AnyStatKey,
+      label: statName(s.label, locale),
+      group: "Detaylı",
+    })),
   ];
 
-  const venue = pick<ProfileVenue>(sp.venue, VENUES, "all");
-  const comp = pick<ProfileComp>(sp.comp, COMPS, "all");
+  const venue = pick<ProfileVenue>(sp.venue, VENUE_KEYS, "all");
+  const comp = pick<ProfileComp>(sp.comp, COMP_KEYS, "all");
   const last = LASTS.find((n) => n === sp.last) ?? "20";
   const stat = pick<AnyStatKey>(sp.stat, chartStats, "shotsTotal");
   const state = { venue, comp, last, stat: stat as string, line: sp.line ?? "" };
@@ -314,7 +454,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
   };
 
   // Seriler: filtreden bağımsız, oynadığı bütün maçlar (en yeniden eskiye)
-  const streaks = currentStreaks(data.games, { position: data.player.position });
+  const streaks = currentStreaks(data.games, { position: data.player.position, lang: locale });
 
   const games = filterGames(data.games, { venue, comp, last: Number(last) });
   const summary = summarize(games);
@@ -348,8 +488,8 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
   const bars: Bar[] = starts.map((g) => ({
     key: g.matchId,
     value: statValue(g, stat)!,
-    label: shortDate(g.date).slice(0, 5),
-    sub: `${g.isHome ? "İç" : "Dış"} · ${g.opponentName}`,
+    label: shortDate(g.date, locale).slice(0, 5),
+    sub: `${g.isHome ? t.homeShort : t.awayShort} · ${g.opponentName}`,
     title: `${g.teamName} ${g.goalsFor}-${g.goalsAgainst} ${g.opponentName} · ${g.competition} · ${g.minutes}'`,
     href: `/matches/${g.matchId}`,
   }));
@@ -365,7 +505,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
           "@type": "Person",
           name: data.player.name,
           url: absoluteUrl(`/players/${data.player.id}`),
-          jobTitle: "Futbolcu",
+          jobTitle: t.jobTitle,
           ...(profile.nationality ? { nationality: profile.nationality } : {}),
           ...(profile.dateOfBirth ? { birthDate: profile.dateOfBirth.toISOString().slice(0, 10) } : {}),
           ...(profile.heightCm ? { height: `${profile.heightCm} cm` } : {}),
@@ -406,7 +546,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                   </span>
                 )}
                 {data.player.position && POSITIONS[data.player.position] && (
-                  <span>{specificPositionName(profile.specificPosition) ?? POSITIONS[data.player.position]}</span>
+                  <span>{specificPositionName(profile.specificPosition, locale) ?? statName(POSITIONS[data.player.position], locale)}</span>
                 )}
               </div>
               {facts.length > 0 && (
@@ -430,27 +570,27 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                 href={`/matches/${data.nextMatch.id}`}
                 className="pop rotate-1 rounded-2xl bg-[var(--yellow)] px-5 py-3"
               >
-                <div className="marker text-xl leading-none">Sıradaki maç →</div>
+                <div className="marker text-xl leading-none">{t.nextMatch}</div>
                 <div className="text-lg font-extrabold">
                   {data.nextMatch.homeName} – {data.nextMatch.awayName}
                 </div>
                 <div className="text-sm font-semibold">
-                  {data.nextMatch.eventDate.toLocaleString("tr-TR", { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
+                  {data.nextMatch.eventDate.toLocaleString(INTL_LOCALE[locale], { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
                 </div>
               </Link>
             )}
             <Link href={`/compare/players?a=${data.player.id}`} className="pop -rotate-1 rounded-2xl bg-white px-5 py-3">
-              <div className="marker text-xl leading-none">Karşılaştır →</div>
-              <div className="text-sm font-semibold">Başka bir oyuncuyla yan yana</div>
+              <div className="marker text-xl leading-none">{t.compare}</div>
+              <div className="text-sm font-semibold">{t.compareSub}</div>
             </Link>
           </div>
         </div>
         {kingBadges.length > 0 && (
           <section>
-            <h2 className="poster mb-3 flex items-center gap-2 text-2xl" title="Güncel sezon toplamında ilk 10">
+            <h2 className="poster mb-3 flex items-center gap-2 text-2xl" title={t.kingsHint}>
               <Trophy className="size-6 text-[var(--purple)]" aria-hidden="true" />
-              Krallık vitrini
-              <span className="marker rounded-full bg-[var(--yellow)] px-2.5 text-xl normal-case">{kingBadges.length} sıralama</span>
+              {t.kings}
+              <span className="marker rounded-full bg-[var(--yellow)] px-2.5 text-xl normal-case">{t.rankings(kingBadges.length)}</span>
             </h2>
             {/* Eşit boyutlu ödül kartları: büyük sıra numarası, altında kategori ve kapsam */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
@@ -458,7 +598,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
               <Link
                 key={`${k.statKey}-${k.leagueId ?? "all"}-${k.position ?? "all"}`}
                 href={`/kings?stat=${k.statKey}${k.leagueId !== null ? `&league=${k.leagueId}` : ""}${k.position ? `&pos=${k.position}` : ""}`}
-                title={`${k.scope}${k.positionLabel ? ` · ${k.positionLabel}` : ""} · ${k.statName}: ${k.decimals ? fmt(k.total) : k.total}`}
+                title={`${k.scope}${k.positionLabel ? ` · ${k.positionLabel}` : ""} · ${k.statName}: ${k.decimals ? fmt(k.total, locale) : k.total}`}
                 className={cn(
                   "pop flex items-center gap-3 rounded-2xl px-3 py-2.5",
                   k.position === null && k.rank === 1
@@ -488,13 +628,13 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
           <div className="flex w-fit flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border-[2.5px] border-foreground bg-[#ffc2dc] px-4 py-2 font-semibold shadow-[4px_4px_0_var(--ink)]">
             <span className="font-bold text-miss">{injury.label}</span>
             {injury.type && <span>{injury.type}</span>}
-            {injury.back && <span className="text-muted-foreground">· Tahmini dönüş: {injury.back}</span>}
+            {injury.back && <span className="text-muted-foreground">{t.back(injury.back)}</span>}
           </div>
         )}
         {streaks.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="poster text-xl" title="Oynadığı son maçlardan geriye, bütün turnuvalar">
-              Seriler
+            <span className="poster text-xl" title={t.streaksHint}>
+              {t.streaks}
             </span>
             <StreakBadges streaks={streaks} />
           </div>
@@ -503,41 +643,40 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
 
       {/* Filtreler */}
       <div className="flex flex-wrap gap-2">
-        <Segmented options={LASTS.map((n) => ({ key: n, label: `Son ${n}` }))} value={last} href={(k) => href({ last: k })} />
+        <Segmented options={LASTS.map((n) => ({ key: n, label: t.lastN(n) }))} value={last} href={(k) => href({ last: k })} />
         <Segmented options={VENUES} value={venue} href={(k) => href({ venue: k })} />
         <Segmented options={COMPS} value={comp} href={(k) => href({ comp: k })} />
       </div>
 
       {games.length === 0 ? (
         <Card>
-          <CardContent className="py-8 text-center text-muted-foreground">Bu filtrelere uyan maç yok.</CardContent>
+          <CardContent className="py-8 text-center text-muted-foreground">{t.noGames}</CardContent>
         </Card>
       ) : (
         <>
           {/* Özet */}
           <div className="tiles grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-8">
-            <Tile label="Maç" value={summary.apps} sub={`${summary.starts} maçta ilk 11`} />
-            <Tile label="Dakika" value={summary.minutes.toLocaleString("tr-TR")} />
-            <Tile label="Gol" value={summary.totals.goals} sub={`${fmt(summary.per90.goals)} / 90 dk`} />
-            <Tile label="Asist" value={summary.totals.assists} sub={`${fmt(summary.per90.assists)} / 90 dk`} />
-            <Tile label="Şut" value={summary.totals.shotsTotal} sub={`${fmt(summary.perGame.shotsTotal)} / maç`} />
-            <Tile label="İsabetli şut" value={summary.totals.shotsOnTarget} sub={`${fmt(summary.perGame.shotsOnTarget)} / maç`} />
-            <Tile label="Top kapma" value={summary.totals.tackles} sub={`${fmt(summary.perGame.tackles)} / maç`} />
-            <Tile label="Ort. puan" value={fmt(rating.avg)} sub={rating.count ? `${rating.count} maç` : "Veri yok"} />
+            <Tile label={t.apps} value={summary.apps} sub={t.startsSub(summary.starts)} />
+            <Tile label={t.minutes} value={formatNumber(summary.minutes, locale)} />
+            <Tile label={t.goals} value={summary.totals.goals} sub={t.per90Sub(fmt(summary.per90.goals, locale))} />
+            <Tile label={t.assists} value={summary.totals.assists} sub={t.per90Sub(fmt(summary.per90.assists, locale))} />
+            <Tile label={t.shots} value={summary.totals.shotsTotal} sub={t.perMatchSub(fmt(summary.perGame.shotsTotal, locale))} />
+            <Tile label={t.sot} value={summary.totals.shotsOnTarget} sub={t.perMatchSub(fmt(summary.perGame.shotsOnTarget, locale))} />
+            <Tile label={t.tackles} value={summary.totals.tackles} sub={t.perMatchSub(fmt(summary.perGame.tackles, locale))} />
+            <Tile label={t.avgRating} value={fmt(rating.avg, locale)} sub={rating.count ? t.ratedSub(rating.count) : t.noData} />
           </div>
 
           {/* Öne çıkan özellikler */}
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Öne çıkan özellikler</CardTitle>
+              <CardTitle className="text-xl">{t.hlTitle}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                İlk 11 başladığı son {summary.starts} maçta en istikrarlı olduğu istatistikler. Her kutucukta rakip, o maçta yaptığı sayı ve
-                oynadığı dakika yer alır; en soldaki kutucuk en son maçtır.
+                {t.hlSub(summary.starts)}
               </p>
             </CardHeader>
             <CardContent>
               {hl.length === 0 ? (
-                <p className="text-muted-foreground">Öne çıkan özelliklerin hesaplanması için ilk 11 başladığı en az 5 maç gerekiyor.</p>
+                <p className="text-muted-foreground">{t.hlEmpty}</p>
               ) : (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
                   {hl.map((h) => (
@@ -550,7 +689,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                         scroll={false}
                         className="flex items-baseline justify-between gap-2 hover:text-primary"
                       >
-                        <span className="poster text-2xl">{h.name}</span>
+                        <span className="poster text-2xl">{trendName(h.code, locale)}</span>
                         <span className="flex items-baseline gap-2">
                           <span className="text-sm tabular-nums text-muted-foreground">
                             {h.hits}/{h.total}
@@ -566,7 +705,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                           minutes: g.minutes,
                           opponentId: g.opponentId,
                           opponentName: g.opponentName,
-                          label: gameLabel(g),
+                          label: gameLabel(g, locale),
                         }))}
                       />
                     </div>
@@ -579,16 +718,15 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
           {/* Detaylı istatistikler: grup grup kartlar */}
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Detaylı istatistikler</CardTitle>
+              <CardTitle className="text-xl">{t.detTitle}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Büyük sayı toplamı, altındaki sayılar ilk 11 maçı başına ve 90 dakikadaki ortalamayı gösterir.
-                {extrasCount > 0 && extrasCount < games.length && ` Detaylı veri ${games.length} maçın ${extrasCount} tanesinde var.`}
+                {t.detSub}
+                {extrasCount > 0 && extrasCount < games.length && t.detPartial(games.length, extrasCount)}
                 {bench.length > 0 && (
                   <>
                     {" "}
-                    <span className="rounded-full border-[1.5px] border-foreground bg-[#b9f5df] px-1.5 font-bold text-foreground">Yeşil kartlar</span>{" "}
-                    güncel sezonda {peers} arasında ilk %20&apos;ye girdiği alanlardır (en az {MIN_MINUTES} dakika oynayan {bench.length} oyuncu
-                    içinde, 90 dakika ortalamasına göre).
+                    <span className="rounded-full border-[1.5px] border-foreground bg-[#b9f5df] px-1.5 font-bold text-foreground">{t.green}</span>
+                    {t.greenSub(peers, MIN_MINUTES, bench.length)}
                   </>
                 )}
               </p>
@@ -598,7 +736,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                 <div className="rounded-2xl border-[2.5px] border-foreground bg-[var(--yellow)] p-4 shadow-[5px_5px_0_var(--ink)]">
                   <div className="poster mb-3 flex items-center gap-2 text-2xl">
                     <Sparkles className="size-6" aria-hidden="true" />
-                    Güçlü yönleri
+                    {t.strengths}
                   </div>
                   <div className="flex flex-wrap gap-2.5">
                     {strengths.map(({ row, share }, i) => (
@@ -610,14 +748,13 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                         )}
                       >
                         <span className="poster flex size-11 items-center justify-center rounded-full border-2 border-foreground bg-[var(--pink)] text-lg leading-none text-white">
-                          %{topPercent(share)}
+                          {formatPercent(topPercent(share), locale)}
                         </span>
                         <span className="leading-tight">
                           <span className="block font-extrabold">
-                            {row.label}
-                            {row.kind === "ratio" && " başarısı"}
+                            {row.kind === "ratio" ? t.ratioLabel(statName(row.label, locale)) : statName(row.label, locale)}
                           </span>
-                          <span className="block text-xs font-medium text-muted-foreground">{peers} arasında ilk %{topPercent(share)}</span>
+                          <span className="block text-xs font-medium text-muted-foreground">{t.topAmong(peers, topPercent(share))}</span>
                         </span>
                       </div>
                     ))}
@@ -625,7 +762,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                 </div>
               )}
               {extrasCount === 0 ? (
-                <p className="text-muted-foreground">Bu maçlar için detaylı istatistik (pas, ikili mücadele, hava topu gibi) henüz yok.</p>
+                <p className="text-muted-foreground">{t.noExtras}</p>
               ) : (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
                   {detailGroups.map((grp) => {
@@ -639,11 +776,11 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                       >
                         <h3 className="poster mb-3 flex w-fit -rotate-1 items-center gap-2 rounded-full bg-foreground px-3.5 py-1 text-xl text-white">
                           <Icon className="size-5" aria-hidden="true" />
-                          {grp.title}
+                          {statName(grp.title, locale)}
                         </h3>
                         <div className="grid gap-2.5 sm:grid-cols-2">
                           {grp.rows.map((row) => (
-                            <DetailLine key={row.label} row={row} games={games} share={shareOf.get(row.label) ?? null} peers={peers} />
+                            <DetailLine key={row.label} row={row} games={games} share={shareOf.get(row.label) ?? null} peers={peers} locale={locale} />
                           ))}
                         </div>
                       </section>
@@ -657,14 +794,14 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
           {/* Grafik */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-xl">İstatistik grafiği</CardTitle>
+              <CardTitle className="text-xl">{t.chartTitle}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <FilterSelect
-                label="İstatistik"
+                label={t.stat}
                 selected={stat}
                 groups={["Temel", "Detaylı"].map((group) => ({
-                  title: group,
+                  title: statName(group, locale),
                   options: chartStats.filter((s) => s.group === group).map((s) => ({ value: s.key, label: s.label, href: href({ stat: s.key }) })),
                 }))}
               />
@@ -686,25 +823,25 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                   ))}
                 </div>
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Eşik</span>
+                  <span className="text-muted-foreground">{t.threshold}</span>
                   {line > 0.5 ? (
-                    <Link href={href({ line: String(line - 1) })} scroll={false} className={step} aria-label="Eşiği düşür">
+                    <Link href={href({ line: String(line - 1) })} scroll={false} className={step} aria-label={t.lower}>
                       −
                     </Link>
                   ) : (
                     <span className={cn(step, "opacity-40")}>−</span>
                   )}
                   <span className="w-8 text-center font-bold tabular-nums">{Math.ceil(line)}+</span>
-                  <Link href={href({ line: String(line + 1) })} scroll={false} className={step} aria-label="Eşiği yükselt">
+                  <Link href={href({ line: String(line + 1) })} scroll={false} className={step} aria-label={t.raise}>
                     +
                   </Link>
                 </div>
                 <div className="ml-auto flex items-center gap-4 text-sm">
                   <span className="text-muted-foreground">
-                    Ort. <strong className="tabular-nums text-foreground">{fmt(avg)}</strong>
+                    {t.avg} <strong className="tabular-nums text-foreground">{fmt(avg, locale)}</strong>
                   </span>
                   <span className={cn("rounded-md px-2.5 py-1 font-bold tabular-nums", rateTone(rate.total ? rate.hits / rate.total : 0))}>
-                    {pct(rate.total ? rate.hits / rate.total : 0)} ({rate.hits}/{rate.total})
+                    {pct(rate.total ? rate.hits / rate.total : 0, locale)} ({rate.hits}/{rate.total})
                   </span>
                 </div>
               </div>
@@ -713,12 +850,12 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
               ) : (
                 <p className="py-4 text-center text-muted-foreground">
                   {allStarts.length && isExtraKey(stat)
-                    ? "Bu istatistik için ilk 11 maçlarında detaylı veri yok."
-                    : "Bu filtrelere uyan, ilk 11'de başladığı maç yok."}
+                    ? t.noExtraData
+                    : t.noStarts}
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                {statLabel}: yalnızca ilk 11&apos;de başladığı maçlar, soldan sağa en yeniden eskiye. {Math.ceil(line)} ve üzeri yaptığı maçlar yeşil görünür.
+                {t.chartNote(statLabel, Math.ceil(line))}
               </p>
             </CardContent>
           </Card>
@@ -726,9 +863,9 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
           {/* Maç kaydı: sonuç rozeti, rakip, skor, puan ve bütün sayılar; başlık ve maç sütunu kaydırırken sabit */}
           <Card>
             <CardHeader className="space-y-1">
-              <CardTitle className="text-xl">Maç kaydı</CardTitle>
+              <CardTitle className="text-xl">{t.logTitle}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Son {games.length} maçın dökümü. Tablo yana ve aşağı kayar; maça tıklayınca maç sayfası açılır.
+                {t.logSub(games.length)}
               </p>
             </CardHeader>
             <CardContent>
@@ -736,20 +873,20 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                 <table className="w-full border-separate border-spacing-0 whitespace-nowrap text-sm">
                   <thead>
                     <tr className="poster text-left text-sm">
-                      <th className="sticky left-0 top-0 z-30 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 font-normal">Maç</th>
-                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-center font-normal">Skor</th>
-                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-right font-normal">Dk</th>
-                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-center font-normal">Puan</th>
+                      <th className="sticky left-0 top-0 z-30 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 font-normal">{t.match}</th>
+                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-center font-normal">{t.score}</th>
+                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-right font-normal">{t.min}</th>
+                      <th className="sticky top-0 z-20 border-b-2 border-foreground bg-[var(--yellow)] px-3 py-2.5 text-center font-normal">{t.rating}</th>
                       {logColumns.map((c) => (
                         <th
                           key={c.label}
-                          title={c.title}
+                          title={logText(c.title, locale)}
                           className={cn(
                             "sticky top-0 z-20 border-b-2 border-foreground px-3 py-2.5 text-right font-normal",
                             c.keys.includes(stat) ? "bg-foreground text-white" : "bg-[var(--yellow)]",
                           )}
                         >
-                          {c.label}
+                          {logText(c.label, locale)}
                         </th>
                       ))}
                     </tr>
@@ -764,7 +901,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                             <Link href={`/matches/${g.matchId}`} className="flex items-center gap-2.5 hover:text-primary" title={g.competition}>
                               {result ? (
                                 <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border-[1.5px] border-foreground text-xs font-black", RESULT_STYLE[result])}>
-                                  {RESULT_LETTER[result]}
+                                  {t.result[result]}
                                 </span>
                               ) : (
                                 <span className="size-6 shrink-0" />
@@ -773,7 +910,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                               <span className="min-w-0">
                                 <span className="block max-w-28 truncate font-bold leading-tight sm:max-w-40">{g.opponentName}</span>
                                 <span className="block text-[11px] leading-tight text-muted-foreground">
-                                  {shortDate(g.date)} · {g.isHome ? "İç saha" : "Deplasman"}
+                                  {shortDate(g.date, locale)} · {g.isHome ? t.home : t.away}
                                 </span>
                               </span>
                             </Link>
@@ -783,20 +920,20 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                               {g.goalsFor}-{g.goalsAgainst}
                             </span>
                           </td>
-                          <td className={cn("px-3 py-2 text-right tabular-nums group-hover:bg-[#fff3a6]", zebra)} title={g.started ? "İlk 11" : "Yedekten girdi"}>
+                          <td className={cn("px-3 py-2 text-right tabular-nums group-hover:bg-[#fff3a6]", zebra)} title={g.started ? t.starter : t.subOn}>
                             {g.minutes}&apos;{!g.started && "*"}
                           </td>
                           <td className={cn("px-3 py-2 text-center group-hover:bg-[#fff3a6]", zebra)}>
                             {g.extras?.rating != null ? (
                               <span className={cn("inline-block min-w-10 rounded-full border-[1.5px] border-foreground px-1.5 text-center font-bold tabular-nums text-foreground", ratingTone(g.extras.rating))}>
-                                {fmt(g.extras.rating, 1)}
+                                {fmt(g.extras.rating, locale, 1)}
                               </span>
                             ) : (
                               "–"
                             )}
                           </td>
                           {logColumns.map((c) => {
-                            const cell = logCell(c, g);
+                            const cell = logCell(c, g, locale);
                             const award = !cell.zero && c.kind === "count" && (c.key === "goals" || c.key === "assists");
                             return (
                               <td
@@ -829,7 +966,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
                 </table>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                * Yedekten girdiği maç; ortalama ve oranlara katılmaz. – işareti o maç için detaylı veri olmadığını gösterir.
+                {t.logNote}
               </p>
             </CardContent>
           </Card>
@@ -852,7 +989,7 @@ export default async function PlayerPage({ params, searchParams }: { params: Pro
       {data.career.length === 0 && data.transfers.length === 0 && (
         <Card>
           <CardContent className="py-6 text-center text-muted-foreground">
-            Bu oyuncunun kariyer ve transfer geçmişi henüz yüklenmedi.
+            {t.noCareer}
           </CardContent>
         </Card>
       )}

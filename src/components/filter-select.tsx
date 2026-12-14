@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
 
 export interface FilterOption {
   value: string;
@@ -18,6 +19,7 @@ export interface FilterGroup {
 }
 
 export function FilterSelect({ label, groups, selected }: { label: string; groups: FilterGroup[]; selected: string }) {
+  const { locale } = useI18n();
   const [open, setOpen] = useState(false);
   const current = groups.flatMap((g) => g.options).find((o) => o.value === selected);
 
@@ -30,7 +32,7 @@ export function FilterSelect({ label, groups, selected }: { label: string; group
         )}
       >
         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
-        <span className="font-semibold text-foreground">{current?.label ?? "Seç"}</span>
+        <span className="font-semibold text-foreground">{current?.label ?? (locale === "tr" ? "Seç" : "Select")}</span>
         {current?.count !== undefined && (
           <span className="rounded-md bg-primary/15 px-1.5 text-xs font-bold tabular-nums text-primary">{current.count}</span>
         )}

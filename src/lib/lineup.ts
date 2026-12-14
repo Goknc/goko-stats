@@ -7,10 +7,18 @@
 // o arada kadroya çağrılmayanlar (aynı milli maç arasındaki önceki maçların kadrosunda olmayanlar).
 import { prisma } from "./prisma";
 import { inferStarter } from "./engine/starter";
-import { availabilityLabel, injuryName } from "./engine/player-bio";
+import { absence } from "./engine/player-bio";
 import { lineupScore, pickEleven, repairEleven, type Candidate } from "./engine/lineup-pick";
 import { isNationalTeamLeague } from "./engine/leagues";
 import { TZ } from "./dates";
+import { currentLocale } from "../i18n/context";
+
+// Oynayamama nedenleri (bağlamdaki dilde)
+const OUT_TEXT = {
+  tr: { out: "Oynamayacak", left: "Takımdan ayrıldı", notCalled: "Kadroya çağrılmadı" },
+  en: { out: "Out", left: "Left the club", notCalled: "Not called up" },
+};
+const outText = () => OUT_TEXT[currentLocale()];
 
 export type LineupSource = "CONFIRMED" | "PREDICTED" | "PREVIOUS" | "ESTIMATED" | "SQUAD" | "NONE";
 
@@ -56,7 +64,6 @@ type PlayerRow = {
   marketValueEur: bigint | null;
 };
 
-const STATUS_TR: Record<string, string> = { injured: "Sakat", suspended: "Cezalı", doubtful: "Şüpheli", unavailable: "Oynamayacak" };
 const named = (p: { name: string }) => !/^Oyuncu #\d+$/.test(p.name);
 // Profilde oynaması beklenmeyenler: sakat, cezalı ("şüpheli" oynayabilir)
 const profileOut = (p: PlayerRow) => p.availability === "injured" || p.availability === "suspended" || p.availability === "unavailable";
@@ -75,9 +82,9 @@ interface Context {
 function whyOut(p: PlayerRow, ctx: Context): string | null {
   const listed = ctx.missing.get(p.id);
   if (listed) return listed.reason;
-  if (profileOut(p)) return [availabilityLabel(p.availability), injuryName(p.injuryType)].filter(Boolean).join(" · ") || "Oynamayacak";
-  if (!ctx.national && hasLeft(p, ctx.teamId)) return "Takımdan ayrıldı";
-  if (ctx.callUps && !ctx.callUps.has(p.id)) return "Kadroya çağrılmadı";
+  if (profileOut(p)) return absence(p.availability, p.injuryType, currentLocale())?.text ?? outText().out;
+  if (!ctx.national && hasLeft(p, ctx.teamId)) return outText().left;
+  if (ctx.callUps && !ctx.callUps.has(p.id)) return outText().notCalled;
   return null;
 }
 const eligible = (p: PlayerRow, ctx: Context) => named(p) && whyOut(p, ctx) === null;
@@ -88,14 +95,13 @@ function toPlayer(p: PlayerRow, ctx: Context, matchJersey?: number | null): Line
   const clubNumber = ctx.national
     ? null
     : (matchJersey ?? (p.currentTeamId === ctx.teamId || p.currentTeamId === null ? p.jerseyNumber : null));
-  const label = availabilityLabel(p.availability);
   return {
     id: p.id,
     name: p.name,
     position: p.position,
     specificPosition: p.specificPosition,
     jerseyNumber: ctx.jerseys.get(p.id) ?? clubNumber ?? null,
-    injury: label ? [label, injuryName(p.injuryType)].filter(Boolean).join(" · ") : null,
+    injury: absence(p.availability, p.injuryType, currentLocale())?.text ?? null,
   };
 }
 
@@ -124,8 +130,7 @@ async function loadContext(matchId: number, teamId: number, before: Date, league
   const jerseys = new Map<number, number>();
   for (const r of confirmed) if (!jerseys.has(r.playerId)) jerseys.set(r.playerId, r.jerseyNumber!);
   const callUps = new Set(callUpRows.map((r) => r.playerId));
-  const reasonOf = (status: string | null, reason: string | null) =>
-    [STATUS_TR[status ?? ""] ?? "Oynamayacak", reason && !/suspension/i.test(reason) ? reason : null].filter(Boolean).join(" · ");
+  const reasonOf = (status: string | null, reason: string | null) => absence(status ?? "unavailable", reason, currentLocale())?.text ?? outText().out;
   return {
     teamId,
     national,
@@ -173,6 +178,27 @@ async function recentCandidates(teamId: number, before: Date, ctx: Context) {
   return { recent, byPlayer, lastEleven };
 }
 
+// Profilinde oynayamaz görünen (sakat, cezalı, teknik karar...) ve son maçlarda bu takımda oynamış oyuncular.
+// BSD'nin maç öncesi listesinde olmasalar da eksik sayılırlar. Profil bugünkü durumu gösterdiği için yalnızca
+// oynanmamış maçlarda kullanılır.
+async function profileAbsentees(teamId: number, before: Date, ctx: Context): Promise<MissingPlayer[]> {
+  if (before.getTime() < Date.now() - 6 * 3_600_000) return [];
+  const rows = await prisma.playerMatchStat.findMany({
+    where: {
+      teamId,
+      minutesPlayed: { gt: 0 },
+      match: { status: "finished", eventDate: { lt: before, gte: new Date(before.getTime() - 120 * 86_400_000) } },
+      player: { availability: { in: ["injured", "suspended", "unavailable"] } },
+    },
+    distinct: ["playerId"],
+    select: { player: { select: PLAYER_SELECT } },
+  });
+  return rows
+    .map((r) => r.player)
+    .filter((p) => named(p) && !ctx.missing.has(p.id) && !hasLeft(p, teamId))
+    .map((p) => ({ id: p.id, name: p.name, reason: whyOut(p, ctx) ?? outText().out }));
+}
+
 const benchFrom = (pool: Candidate<PlayerRow>[], used: Set<number>) =>
   pool
     .filter((c) => !used.has(c.player.id))
@@ -182,7 +208,8 @@ const benchFrom = (pool: Candidate<PlayerRow>[], used: Set<number>) =>
 
 export async function loadTeamLineup(matchId: number, teamId: number, before: Date, leagueId: number): Promise<TeamLineup> {
   const ctx = await loadContext(matchId, teamId, before, leagueId);
-  const base = { basedOn: 0, replaced: [], missing: [...ctx.missing.values()] };
+  const extraMissing = ctx.national ? [] : await profileAbsentees(teamId, before, ctx);
+  const base = { basedOn: 0, replaced: [], missing: [...ctx.missing.values(), ...extraMissing] };
   const out = (p: PlayerRow, jersey?: number | null) => toPlayer(p, ctx, jersey);
 
   // 1) Maçın kendi kadrosu: kesinse aynen
@@ -251,7 +278,7 @@ export async function loadTeamLineup(matchId: number, teamId: number, before: Da
         starters: lastEleven.map((s) => out(s.player)),
         bench: benchFrom([...byPlayer.values()], inEleven).map((p) => out(p)),
         basedOn: 1,
-        previousMatch: `${last.homeTeam.name} – ${last.awayTeam.name} (${last.eventDate.toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "long" })})`,
+        previousMatch: `${last.homeTeam.name} – ${last.awayTeam.name} (${last.eventDate.toLocaleDateString(currentLocale() === "en" ? "en-GB" : "tr-TR", { timeZone: TZ, day: "numeric", month: "long" })})`,
       };
     }
 

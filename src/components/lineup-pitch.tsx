@@ -13,27 +13,95 @@ import { pitchRows } from "@/lib/engine/lineup-pick";
 import { BOARD_STATS, boardRow, type BoardFilter, type BoardRow, type BoardStat } from "@/lib/engine/player-board";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlayerPhoto, TeamLogo } from "@/components/entity-image";
-import { TZ } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { statLabel } from "@/lib/stat-labels";
+import { useI18n } from "@/i18n/client";
+import { defineMessages, type Locale } from "@/i18n/config";
 
-const SOURCE_LABEL: Record<Exclude<LineupSource, "NONE">, { text: string; className: string }> = {
-  CONFIRMED: { text: "Kesin ilk 11", className: "bg-[#b9f5df]" },
-  PREDICTED: { text: "Tahmini ilk 11", className: "bg-[var(--yellow)]" },
-  PREVIOUS: { text: "Son maçın ilk 11'i", className: "bg-[#cfe0ff]" },
-  ESTIMATED: { text: "Tahmini ilk 11", className: "bg-[var(--yellow)]" },
-  SQUAD: { text: "Tahmini ilk 11", className: "bg-[var(--yellow)]" },
+const M = defineMessages(
+  {
+    sources: { CONFIRMED: "Kesin ilk 11", PREDICTED: "Tahmini ilk 11", PREVIOUS: "Son maçın ilk 11'i", ESTIMATED: "Tahmini ilk 11", SQUAD: "Tahmini ilk 11" },
+    notePredicted: "Maç öncesi tahmini kadro; kadro açıklanınca kesin ilk 11 ile güncellenir.",
+    notePrevious: (m: string | undefined) => `Kadro henüz açıklanmadı; takımın bir önceki maçındaki ilk 11 gösteriliyor: ${m}.`,
+    noteEstimated: (n: number) => `Kadro henüz açıklanmadı; takımın son ${n} maçında en sık ilk 11 başlayan oyunculardan oluşturuldu.`,
+    noteSquad: "Bu takımın maç verisi olmadığı için kadro listesinden oluşturuldu.",
+    positions: { G: "KL", D: "DF", M: "OS", F: "FV" } as Record<string, string>,
+    noCells: "Bu oyuncunun seçilen maçlarda verisi yok",
+    cell: (date: string, home: boolean, opp: string, score: string, min: number, started: boolean) =>
+      `${date} · ${home ? "ev" : "dep"} · ${opp} ${score} · ${min} dk${started ? "" : " (yedekten)"}`,
+    noSquad: "Bu maç için henüz kadro verisi yok.",
+    bench: "Yedekler",
+    benchHits: (n: number) => `Son ${n} maçta eşiğe ulaştığı maç`,
+    missing: "Eksikler",
+    title: "Kadrolar",
+    helpData:
+      "İlk 11 sahada mevkisine göre dizili. İstatistik ve eşik seç; oyuncunun altındaki kutucuklar o istatistikte son maçlarını gösterir (en soldaki en son maç): eşiğe ulaştıysa yeşil, ulaşamadıysa kırmızı.",
+    helpPlain: "İlk 11 sahada mevkisine göre dizili; oyuncuya tıklayınca sayfası açılır.",
+    stat: "İstatistik",
+    threshold: "Eşik",
+    lower: "Eşiği azalt",
+    raise: "Eşiği artır",
+    matchCount: "Maç sayısı",
+    last: (n: number) => `Son ${n}`,
+    venue: "Saha",
+    all: "Tümü",
+    home: "Evinde",
+    away: "Deplasmanda",
+    startsOnly: "Yalnızca ilk 11",
+    nationalOnly: "Yalnızca milli takım",
+  },
+  {
+    sources: { CONFIRMED: "Confirmed XI", PREDICTED: "Predicted XI", PREVIOUS: "Last match's XI", ESTIMATED: "Predicted XI", SQUAD: "Predicted XI" },
+    notePredicted: "Predicted line-up before the match; it updates with the confirmed XI once announced.",
+    notePrevious: (m: string | undefined) => `Line-up not announced yet; showing the starting XI from the team's previous match: ${m}.`,
+    noteEstimated: (n: number) => `Line-up not announced yet; built from the players who started most often in the team's last ${n} matches.`,
+    noteSquad: "Built from the squad list because there is no match data for this team.",
+    positions: { G: "GK", D: "DF", M: "MF", F: "FW" },
+    noCells: "No data for this player in the selected matches",
+    cell: (date: string, home: boolean, opp: string, score: string, min: number, started: boolean) =>
+      `${date} · ${home ? "home" : "away"} · ${opp} ${score} · ${min} min${started ? "" : " (sub)"}`,
+    noSquad: "No line-up data for this match yet.",
+    bench: "Substitutes",
+    benchHits: (n: number) => `Matches reaching the threshold in the last ${n}`,
+    missing: "Absences",
+    title: "Line-ups",
+    helpData:
+      "Starting XIs laid out by position. Pick a stat and threshold; the boxes under each player show their recent matches for that stat (leftmost is the latest): green if they reached the threshold, red if not.",
+    helpPlain: "Starting XIs laid out by position; click a player to open their page.",
+    stat: "Stat",
+    threshold: "Threshold",
+    lower: "Lower threshold",
+    raise: "Raise threshold",
+    matchCount: "Matches",
+    last: (n: number) => `Last ${n}`,
+    venue: "Venue",
+    all: "All",
+    home: "Home",
+    away: "Away",
+    startsOnly: "Starts only",
+    nationalOnly: "National team only",
+  },
+);
+type T = (typeof M)["tr"];
+
+const SOURCE_CLASS: Record<Exclude<LineupSource, "NONE">, string> = {
+  CONFIRMED: "bg-[#b9f5df]",
+  PREDICTED: "bg-[var(--yellow)]",
+  PREVIOUS: "bg-[#cfe0ff]",
+  ESTIMATED: "bg-[var(--yellow)]",
+  SQUAD: "bg-[var(--yellow)]",
 };
 
-function sourceNote(l: TeamLineup): string | null {
-  if (l.source === "PREDICTED") return "Maç öncesi tahmini kadro; kadro açıklanınca kesin ilk 11 ile güncellenir.";
-  if (l.source === "PREVIOUS") return `Kadro henüz açıklanmadı; takımın bir önceki maçındaki ilk 11 gösteriliyor: ${l.previousMatch}.`;
-  if (l.source === "ESTIMATED") return `Kadro henüz açıklanmadı; takımın son ${l.basedOn} maçında en sık ilk 11 başlayan oyunculardan oluşturuldu.`;
-  if (l.source === "SQUAD") return "Bu takımın maç verisi olmadığı için kadro listesinden oluşturuldu.";
+function sourceNote(l: TeamLineup, t: T): string | null {
+  if (l.source === "PREDICTED") return t.notePredicted;
+  if (l.source === "PREVIOUS") return t.notePrevious(l.previousMatch);
+  if (l.source === "ESTIMATED") return t.noteEstimated(l.basedOn);
+  if (l.source === "SQUAD") return t.noteSquad;
   return null;
 }
 
-const POSITIONS: Record<string, string> = { G: "KL", D: "DF", M: "OS", F: "FV" };
-const formatDate = (t: number) => new Date(t).toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "short", year: "2-digit" });
+const shortDay = (d: number, locale: Locale) => formatDate(d, locale, { day: "numeric", month: "short", year: "2-digit" });
 
 // "Kylian Mbappé" → "Mbappé", "Virgil van Dijk" → "van Dijk"
 function shortName(name: string): string {
@@ -53,16 +121,18 @@ const CELL = "size-[14px] rounded-[3px] text-[9px] sm:size-[18px] sm:rounded-[4p
 // Oyuncunun son maçları: 5'erli satırlar, en soldaki en son maç. Verisi az ya da hiç olmayan oyuncuda boş yerler
 // gösterilir; böylece bütün kutular aynı boyda kalır ve saha hizası kaymaz.
 function Squares({ row, size }: { row: BoardRow | null; size: number }) {
+  const { locale } = useI18n();
+  const t = M[locale];
   const cells = row?.cells ?? [];
   return (
     <span
-      title={cells.length ? undefined : "Bu oyuncunun seçilen maçlarda verisi yok"}
+      title={cells.length ? undefined : t.noCells}
       className="mt-1 grid grid-cols-5 gap-[2px] rounded-lg border-[1.5px] border-foreground bg-white p-1 sm:p-[5px]"
     >
       {cells.map((c) => (
         <span
           key={c.game.matchId}
-          title={`${formatDate(c.game.date)} · ${c.game.isHome ? "ev" : "dep"} · ${c.game.opponentName} ${c.game.score} · ${c.game.minutes} dk${c.game.started ? "" : " (yedekten)"}`}
+          title={t.cell(shortDay(c.game.date, locale), c.game.isHome, c.game.opponentName, c.game.score, c.game.minutes, c.game.started)}
           className={cn("flex items-center justify-center font-black leading-none tabular-nums", CELL, cellColor(c.hit))}
         >
           {c.value ?? "–"}
@@ -135,6 +205,8 @@ function TeamPitch({
   board: Map<number, BoardPlayer>;
   shared: Shared;
 }) {
+  const { locale } = useI18n();
+  const t = M[locale];
   const rowOf = (id: number): BoardRow | null => {
     const p = board.get(id);
     if (!p || shared.size === null) return null;
@@ -148,8 +220,8 @@ function TeamPitch({
         {team.name}
       </Link>
       {lineup.source !== "NONE" && (
-        <span className={cn("rounded-full border-2 border-foreground px-2.5 py-0.5 text-xs font-bold", SOURCE_LABEL[lineup.source].className)}>
-          {SOURCE_LABEL[lineup.source].text}
+        <span className={cn("rounded-full border-2 border-foreground px-2.5 py-0.5 text-xs font-bold", SOURCE_CLASS[lineup.source])}>
+          {t.sources[lineup.source]}
         </span>
       )}
     </div>
@@ -160,14 +232,14 @@ function TeamPitch({
       <div className="space-y-3">
         {header}
         <p className="rounded-2xl border-2 border-dashed border-foreground/40 bg-secondary/60 px-4 py-8 text-center font-medium text-muted-foreground">
-          Bu maç için henüz kadro verisi yok.
+          {t.noSquad}
         </p>
       </div>
     );
   }
 
   const rows = pitchRows(lineup.starters);
-  const note = sourceNote(lineup);
+  const note = sourceNote(lineup, t);
   return (
     <div className="space-y-3">
       {header}
@@ -185,7 +257,7 @@ function TeamPitch({
 
       {lineup.bench.length > 0 && (
         <div>
-          <h4 className="poster mb-2 text-base">Yedekler</h4>
+          <h4 className="poster mb-2 text-base">{t.bench}</h4>
           <ul className="flex flex-wrap gap-1.5">
             {lineup.bench.map((p) => {
               const r = rowOf(p.id);
@@ -198,9 +270,9 @@ function TeamPitch({
                   >
                     <PlayerPhoto id={p.id} name={p.name} size={26} />
                     {shortName(p.name)}
-                    {p.position && POSITIONS[p.position] && <span className="text-[10px] font-bold text-muted-foreground">{POSITIONS[p.position]}</span>}
+                    {p.position && t.positions[p.position] && <span className="text-[10px] font-bold text-muted-foreground">{t.positions[p.position]}</span>}
                     {r && r.total > 0 && (
-                      <span title={`Son ${r.cells.length} maçta eşiğe ulaştığı maç`} className="rounded-full bg-secondary px-1.5 text-[11px] font-bold tabular-nums">
+                      <span title={t.benchHits(r.cells.length)} className="rounded-full bg-secondary px-1.5 text-[11px] font-bold tabular-nums">
                         {r.hits}/{r.total}
                       </span>
                     )}
@@ -214,7 +286,7 @@ function TeamPitch({
 
       {lineup.missing.length > 0 && (
         <div>
-          <h4 className="poster mb-2 text-base">Eksikler</h4>
+          <h4 className="poster mb-2 text-base">{t.missing}</h4>
           <ul className="flex flex-wrap gap-1.5">
             {lineup.missing.map((p) => (
               <li key={p.id}>
@@ -279,6 +351,8 @@ function Pills<T extends string | number>({
 }
 
 export function LineupPitch({ home, away, squads, board, national }: LineupPitchProps) {
+  const { locale } = useI18n();
+  const t = M[locale];
   const [stat, setStat] = useState<BoardStat>("shotsTotal");
   const [line, setLine] = useState(1);
   const [size, setSize] = useState(5);
@@ -292,17 +366,15 @@ export function LineupPitch({ home, away, squads, board, national }: LineupPitch
   return (
     <Card>
       <CardHeader className="space-y-3">
-        <CardTitle className="text-xl">Kadrolar</CardTitle>
+        <CardTitle className="text-xl">{t.title}</CardTitle>
         <p className="text-muted-foreground">
-          {hasData
-            ? "İlk 11 sahada mevkisine göre dizili. İstatistik ve eşik seç; oyuncunun altındaki kutucuklar o istatistikte son maçlarını gösterir (en soldaki en son maç): eşiğe ulaştıysa yeşil, ulaşamadıysa kırmızı."
-            : "İlk 11 sahada mevkisine göre dizili; oyuncuya tıklayınca sayfası açılır."}
+          {hasData ? t.helpData : t.helpPlain}
         </p>
         {hasData && (
           <div className="flex flex-wrap items-center gap-2">
             {/* İstatistik: yerel select, tema stiliyle */}
             <label className="relative">
-              <span className="sr-only">İstatistik</span>
+              <span className="sr-only">{t.stat}</span>
               <select
                 value={stat}
                 onChange={(e) => {
@@ -314,30 +386,30 @@ export function LineupPitch({ home, away, squads, board, national }: LineupPitch
               >
                 {BOARD_STATS.map((s) => (
                   <option key={s.key} value={s.key} className="font-sans text-base">
-                    {s.label}
+                    {statLabel(s.label, locale)}
                   </option>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2" strokeWidth={3} aria-hidden="true" />
             </label>
-            <div className="flex items-center rounded-full border-2 border-foreground bg-white p-0.5 shadow-[3px_3px_0_var(--ink)]" aria-label="Eşik">
-              <button type="button" onClick={() => setLine((l) => Math.max(1, l - 1))} aria-label="Eşiği azalt" className="rounded-full p-1.5 hover:bg-secondary">
+            <div className="flex items-center rounded-full border-2 border-foreground bg-white p-0.5 shadow-[3px_3px_0_var(--ink)]" aria-label={t.threshold}>
+              <button type="button" onClick={() => setLine((l) => Math.max(1, l - 1))} aria-label={t.lower} className="rounded-full p-1.5 hover:bg-secondary">
                 <Minus className="size-4" />
               </button>
               <span className="poster min-w-12 text-center text-lg tabular-nums">{line}+</span>
-              <button type="button" onClick={() => setLine((l) => l + 1)} aria-label="Eşiği artır" className="rounded-full p-1.5 hover:bg-secondary">
+              <button type="button" onClick={() => setLine((l) => l + 1)} aria-label={t.raise} className="rounded-full p-1.5 hover:bg-secondary">
                 <Plus className="size-4" />
               </button>
             </div>
-            <Pills label="Maç sayısı" options={[{ key: 5, label: "Son 5" }, { key: 10, label: "Son 10" }]} value={size} onChange={setSize} />
+            <Pills label={t.matchCount} options={[{ key: 5, label: t.last(5) }, { key: 10, label: t.last(10) }]} value={size} onChange={setSize} />
             <Pills
-              label="Saha"
-              options={[{ key: "all", label: "Tümü" }, { key: "home", label: "Evinde" }, { key: "away", label: "Deplasmanda" }] as const}
+              label={t.venue}
+              options={[{ key: "all", label: t.all }, { key: "home", label: t.home }, { key: "away", label: t.away }] as const}
               value={venue}
               onChange={setVenue}
             />
-            <Check checked={startsOnly} onChange={setStartsOnly}>Yalnızca ilk 11</Check>
-            {national && <Check checked={nationalOnly} onChange={setNationalOnly}>Yalnızca milli takım</Check>}
+            <Check checked={startsOnly} onChange={setStartsOnly}>{t.startsOnly}</Check>
+            {national && <Check checked={nationalOnly} onChange={setNationalOnly}>{t.nationalOnly}</Check>}
           </div>
         )}
       </CardHeader>

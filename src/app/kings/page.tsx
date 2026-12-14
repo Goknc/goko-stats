@@ -13,18 +13,53 @@ import { FilterSelect } from "@/components/filter-select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlayerPhoto, TeamLogo } from "@/components/entity-image";
 import { cn } from "@/lib/utils";
+import { statLabel } from "@/lib/stat-labels";
+import { getLocale } from "@/i18n/server";
+import { withLocale } from "@/i18n/context";
+import { defineMessages, formatNumber, type Locale } from "@/i18n/config";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: { absolute: "Gol, asist ve istatistik krallığı · Gokostats" },
-  description: "Bu sezonun gol, asist, şut, top kapma ve diğer istatistik krallıkları; lig lig ve mevki mevki en iyi oyuncular.",
-  alternates: { canonical: "/kings" },
-};
+
+const M = defineMessages(
+  {
+    metaTitle: "Gol, asist ve istatistik krallığı",
+    metaDesc: "Bu sezonun gol, asist, şut, top kapma ve diğer istatistik krallıkları; lig lig ve mevki mevki en iyi oyuncular.",
+    average: "Ortalama", allLeaguesSeason: "Tüm ligler · güncel sezon", title: "Krallık",
+    intro:
+      "Güncel sezonun liderleri. Toplama ya da maç başına ortalamaya göre sıralayabilir, tek bir mevkiye bakabilirsin. Tüm ligler seçiliyken oyuncunun bütün turnuvalardaki maçları sayılır.",
+    league: "Lig", leagues: "Ligler", category: "Kategori", position: "Mevki",
+    boardTitle: (name: string) => `${name} krallığı`,
+    minHint: "Az maç oynayan oyuncular ortalamada öne geçmesin diye", minMatches: (n: number) => `· En az ${n} maç`,
+    empty: "Bu seçime uyan oyuncu verisi henüz yok.",
+    matches: (n: number) => `${n} maç`, perMatch: (v: string) => `Maç başına ${v}`, total: (v: string) => `Toplam ${v}`,
+    player: "Oyuncu", team: "Takım", apps: "Maç", minutes: "Dakika", perMatchCol: "Maç başına", totalCol: "Toplam",
+    perMatchShort: (v: string) => `${v}/maç`, totalShort: (v: string) => `toplam ${v}`,
+  },
+  {
+    metaTitle: "Top scorers, assists and stat leaders",
+    metaDesc: "This season's leaders in goals, assists, shots, tackles and more; the best players by league and by position.",
+    average: "Average", allLeaguesSeason: "All leagues · current season", title: "Leaders",
+    intro:
+      "This season's leaders. Sort by total or by average per match, or look at a single position. With all leagues selected, a player's matches in every competition count.",
+    league: "League", leagues: "Leagues", category: "Category", position: "Position",
+    boardTitle: (name: string) => `${name} leaders`,
+    minHint: "So that players with few matches do not top the averages", minMatches: (n: number) => `· At least ${n} matches`,
+    empty: "No player data for this selection yet.",
+    matches: (n: number) => `${n} matches`, perMatch: (v: string) => `Per match ${v}`, total: (v: string) => `Total ${v}`,
+    player: "Player", team: "Team", apps: "Apps", minutes: "Minutes", perMatchCol: "Per match", totalCol: "Total",
+    perMatchShort: (v: string) => `${v}/match`, totalShort: (v: string) => `total ${v}`,
+  },
+);
+
+export async function generateMetadata() {
+  const t = M[await getLocale()];
+  return { title: { absolute: `${t.metaTitle} · Gokostats` }, description: t.metaDesc, alternates: { canonical: "/kings" } };
+}
 
 const POSITION_NAMES: Record<string, string> = { G: "Kaleci", D: "Defans", M: "Orta saha", F: "Forvet" };
-const positionText = (position?: string | null, specific?: string | null) =>
-  specificPositionName(specific ?? null) ?? (position ? POSITION_NAMES[position] : null);
-const decimal = (v: number) => v.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const positionText = (locale: Locale, position?: string | null, specific?: string | null) =>
+  specificPositionName(specific ?? null, locale) ?? (position ? statLabel(POSITION_NAMES[position], locale) : null);
+const decimal = (v: number, locale: Locale) => formatNumber(v, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Kral tacı: birincilerin fotoğrafının üstünde
 function Crown({ className }: { className?: string }) {
@@ -46,7 +81,15 @@ const PODIUM = [
   { bg: "bg-[#ffb3d6]", pop: "var(--blue)", tilt: "lg:-rotate-1", photo: 104 },
 ];
 
-export default async function KingsPage({ searchParams }: { searchParams: Promise<{ stat?: string; league?: string; sort?: string; pos?: string }> }) {
+type PageProps = { searchParams: Promise<{ stat?: string; league?: string; sort?: string; pos?: string }> };
+
+export default async function KingsPage(props: PageProps) {
+  const locale = await getLocale();
+  return withLocale(locale, () => render(props, locale));
+}
+
+async function render({ searchParams }: PageProps, locale: Locale) {
+  const t = M[locale];
   const params = await searchParams;
   const statKey: KingStatKey = isKingStat(params.stat) ? params.stat : "goals";
   const requestedSort: KingSort = isKingSort(params.sort) ? params.sort : "total";
@@ -55,10 +98,11 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
   const league = leagues.find((l) => String(l.id) === params.league) ?? null;
   const board = await kingBoard(statKey, requestedSort, league?.id ?? null, ids, position);
   const sort = board.sort;
-  const num = (v: number) => (board.decimals ? decimal(v) : v.toLocaleString("tr-TR"));
+  const num = (v: number) => (board.decimals ? decimal(v, locale) : formatNumber(v, locale));
   // Sağdaki büyük sayı sıralama ölçütü; diğer ikisi yanında küçük sütunlarda
-  const mainLabel = board.averageOnly ? "Ortalama" : KING_SORTS.find((s) => s.key === sort)!.label;
-  const mainValue = (r: (typeof board.rows)[number]) => (sort === "total" ? num(r.total) : decimal(kingMetric(r, sort)));
+  const sorts = KING_SORTS.map((s) => ({ key: s.key, label: statLabel(s.label, locale) }));
+  const mainLabel = board.averageOnly ? t.average : sorts.find((s) => s.key === sort)!.label;
+  const mainValue = (r: (typeof board.rows)[number]) => (sort === "total" ? num(r.total) : decimal(kingMetric(r, sort), locale));
 
   const href = (next: { stat?: KingStatKey; league?: number | null; sort?: KingSort; pos?: KingPosition }) => {
     const q = new URLSearchParams();
@@ -74,28 +118,27 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
     return `/kings${qs ? `?${qs}` : ""}`;
   };
 
-  const positionLabel = position === "all" ? null : KING_POSITIONS.find((p) => p.key === position)!.label;
-  const scope = [league ? `${league.name} · ${league.seasonName}` : "Tüm ligler · güncel sezon", positionLabel].filter(Boolean).join(" · ");
+  const positionLabel = position === "all" ? null : statLabel(KING_POSITIONS.find((p) => p.key === position)!.label, locale);
+  const scope = [league ? `${league.name} · ${league.seasonName}` : t.allLeaguesSeason, positionLabel].filter(Boolean).join(" · ");
 
   return (
     <main className="mx-auto w-full max-w-[92rem] space-y-9 px-4 py-8 sm:px-8 sm:py-12">
       <div>
-        <h1 className="text-2xl font-bold">Krallık</h1>
+        <h1 className="text-2xl font-bold">{t.title}</h1>
         <p className="mt-3 max-w-3xl text-lg text-muted-foreground">
-          Güncel sezonun liderleri. Toplama ya da maç başına ortalamaya göre sıralayabilir, tek bir mevkiye bakabilirsin. Tüm ligler
-          seçiliyken oyuncunun bütün turnuvalardaki maçları sayılır.
+          {t.intro}
         </p>
       </div>
 
       {/* Mobilde dört seçim alt alta, geniş ekranda yan yana */}
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <FilterSelect
-          label="Lig"
+          label={t.league}
           selected={league ? String(league.id) : "all"}
           groups={[
-            { options: [{ value: "all", label: "Tüm ligler", href: href({ league: null }) }] },
+            { options: [{ value: "all", label: statLabel("Tüm ligler", locale), href: href({ league: null }) }] },
             {
-              title: "Ligler",
+              title: t.leagues,
               options: leagues.map((l) => ({
                 value: String(l.id),
                 label: l.name,
@@ -106,36 +149,36 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
           ]}
         />
         <FilterSelect
-          label="Kategori"
+          label={t.category}
           selected={statKey}
           groups={[...new Set(KING_STATS.map((s) => s.group))].map((group) => ({
-            title: group,
-            options: KING_STATS.filter((s) => s.group === group).map((s) => ({ value: s.key, label: s.name, href: href({ stat: s.key }) })),
+            title: statLabel(group, locale),
+            options: KING_STATS.filter((s) => s.group === group).map((s) => ({ value: s.key, label: statLabel(s.name, locale), href: href({ stat: s.key }) })),
           }))}
         />
         <FilterSelect
-          label="Mevki"
+          label={t.position}
           selected={position}
-          groups={[{ options: KING_POSITIONS.map((p) => ({ value: p.key, label: p.label, href: href({ pos: p.key }) })) }]}
+          groups={[{ options: KING_POSITIONS.map((p) => ({ value: p.key, label: statLabel(p.label, locale), href: href({ pos: p.key }) })) }]}
         />
         {!board.averageOnly && (
-          <Segmented options={KING_SORTS} value={sort} href={(k) => href({ sort: k })} />
+          <Segmented options={sorts} value={sort} href={(k) => href({ sort: k })} />
         )}
       </div>
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
-          <CardTitle className="text-xl">{board.name} krallığı</CardTitle>
+          <CardTitle className="text-xl">{t.boardTitle(statLabel(board.name, locale))}</CardTitle>
           <span className="text-sm text-muted-foreground">{scope}</span>
           {board.minMatches !== null && (
-            <span className="text-sm text-muted-foreground" title="Az maç oynayan oyuncular ortalamada öne geçmesin diye">
-              · En az {board.minMatches} maç
+            <span className="text-sm text-muted-foreground" title={t.minHint}>
+              {t.minMatches(board.minMatches)}
             </span>
           )}
         </CardHeader>
         <CardContent>
           {board.rows.length === 0 ? (
-            <p className="text-muted-foreground">Bu seçime uyan oyuncu verisi henüz yok.</p>
+            <p className="text-muted-foreground">{t.empty}</p>
           ) : (
             <>
               {/* Podyum: ilk üç oyuncu büyük kartlarda; geniş ekranda 2 · 1 · 3 dizilir, birinci ortada ve yukarıda */}
@@ -175,16 +218,16 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
                             {r.teamName}
                           </Link>
                         )}
-                        {positionText(r.position, r.specificPosition) && <span className="opacity-70">· {positionText(r.position, r.specificPosition)}</span>}
+                        {positionText(locale, r.position, r.specificPosition) && <span className="opacity-70">· {positionText(locale, r.position, r.specificPosition)}</span>}
                       </div>
                       <div className={cn("poster mt-3 leading-none", i === 0 ? "text-7xl" : "text-6xl")}>{mainValue(r)}</div>
                       <div className="marker text-xl leading-tight">{mainLabel}</div>
                       <div className="mt-2 flex gap-2 text-xs font-bold">
-                        <span className="rounded-full border-2 border-foreground bg-white px-2 py-0.5">{r.matches} maç</span>
-                        <span className="rounded-full border-2 border-foreground bg-white px-2 py-0.5">{r.minutes.toLocaleString("tr-TR")}′</span>
+                        <span className="rounded-full border-2 border-foreground bg-white px-2 py-0.5">{t.matches(r.matches)}</span>
+                        <span className="rounded-full border-2 border-foreground bg-white px-2 py-0.5">{formatNumber(r.minutes, locale)}′</span>
                         {!board.averageOnly && (
                           <span className="rounded-full border-2 border-foreground bg-white px-2 py-0.5">
-                            {sort === "total" ? `Maç başına ${decimal(r.perMatch)}` : `Toplam ${num(r.total)}`}
+                            {sort === "total" ? t.perMatch(decimal(r.perMatch, locale)) : t.total(num(r.total))}
                           </span>
                         )}
                       </div>
@@ -197,11 +240,11 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
               {board.rows.length > 3 && (
                 <div className="poster hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,15rem)_4rem_5rem_5rem_6rem] gap-x-4 border-b-2 border-foreground pb-2 text-sm lg:grid">
                   <span>#</span>
-                  <span>Oyuncu</span>
-                  <span>Takım</span>
-                  <span className="text-right">Maç</span>
-                  <span className="text-right">Dakika</span>
-                  <span className="text-right">{sort === "total" ? "Maç başına" : board.averageOnly ? "" : "Toplam"}</span>
+                  <span>{t.player}</span>
+                  <span>{t.team}</span>
+                  <span className="text-right">{t.apps}</span>
+                  <span className="text-right">{t.minutes}</span>
+                  <span className="text-right">{sort === "total" ? t.perMatchCol : board.averageOnly ? "" : t.totalCol}</span>
                   <span className="text-right">{mainLabel}</span>
                 </div>
               )}
@@ -227,13 +270,17 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
                           <Link href={`/players/${r.playerId}`} className="truncate text-xl font-extrabold hover:text-primary">
                             {r.playerName}
                           </Link>
-                          {positionText(r.position, r.specificPosition) && (
-                            <span className="shrink-0 text-sm text-muted-foreground">{positionText(r.position, r.specificPosition)}</span>
+                          {positionText(locale, r.position, r.specificPosition) && (
+                            <span className="shrink-0 text-sm text-muted-foreground">{positionText(locale, r.position, r.specificPosition)}</span>
                           )}
                         </div>
                         <div className="truncate text-sm text-muted-foreground lg:hidden">
-                          {r.teamName} · {r.matches} maç ·{" "}
-                          {sort === "total" ? `${decimal(r.perMatch)}/maç` : board.averageOnly ? `${r.minutes.toLocaleString("tr-TR")}′` : `toplam ${num(r.total)}`}
+                          {r.teamName} · {t.matches(r.matches)} ·{" "}
+                          {sort === "total"
+                            ? t.perMatchShort(decimal(r.perMatch, locale))
+                            : board.averageOnly
+                              ? `${formatNumber(r.minutes, locale)}′`
+                              : t.totalShort(num(r.total))}
                         </div>
                       </div>
                     </div>
@@ -249,10 +296,10 @@ export default async function KingsPage({ searchParams }: { searchParams: Promis
                     </div>
                     <span className="hidden text-right tabular-nums lg:block">{r.matches}</span>
                     <span className="hidden text-right tabular-nums text-muted-foreground lg:block">
-                      {r.minutes.toLocaleString("tr-TR")}′
+                      {formatNumber(r.minutes, locale)}′
                     </span>
                     <span className="hidden text-right tabular-nums lg:block">
-                      {sort === "total" ? decimal(r.perMatch) : board.averageOnly ? "" : num(r.total)}
+                      {sort === "total" ? decimal(r.perMatch, locale) : board.averageOnly ? "" : num(r.total)}
                     </span>
                     <span className="poster text-right text-3xl tabular-nums text-primary">{mainValue(r)}</span>
                   </div>

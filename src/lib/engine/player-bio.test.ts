@@ -47,5 +47,20 @@ describe("sakatlık adı", () => {
     expect(injuryName("Meniscus Injury")).toBe("Menisküs sakatlığı");
     expect(injuryName("Unknown")).toBeNull();
     expect(injuryName("Something Rare")).toBe("Something Rare");
+    expect(injuryName("Broken Ankle")).toBe("Ayak bileği kırığı");
+    expect(injuryName("Physical Discomfort")).toBe("Fiziksel rahatsızlık");
+  });
+});
+
+describe("eksik oyuncu durumu", () => {
+  it("sakatlık dışı nedenler kendi etiketiyle, sakatlıkta tekrar yok", async () => {
+    const { absence } = await import("./player-bio");
+    expect(absence("available", null)).toBeNull();
+    expect(absence("injured", "coach_decision")?.text).toBe("Teknik karar");
+    expect(absence("injured", "national_team")?.text).toBe("Milli takımda");
+    expect(absence("injured", "Hamstring Injury")?.text).toBe("Arka adale sakatlığı");
+    expect(absence("injured", "Unknown")?.text).toBe("Sakat");
+    expect(absence("suspended", "yellow_card_accumulation_suspension")?.text).toBe("Cezalı · Sarı kart cezası");
+    expect(absence("doubtful", "Muscle Injury")?.text).toBe("Şüpheli · Kas sakatlığı");
   });
 });

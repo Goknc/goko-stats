@@ -94,6 +94,23 @@ jobs:
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '20 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'lineups'))
         run: npm run sync:lineups
+      # Önbelleği ısıt: günün trendleri (bugün ve yarın) ve maç listeleri, veri yenilendikten sonra bir kez hesaplanır;
+      # ziyaretçi soğuk hesabı (hafta sonu 200+ maç) beklemez. Site adresi repo değişkeninde (Settings → Variables: SITE_URL).
+      - name: Warm cache
+        continue-on-error: true
+        if: steps.secrets.outputs.ready == 'true' && vars.SITE_URL != '' && (github.event.schedule == '0 9 * * *' || github.event.schedule == '20 * * * *' || github.event_name == 'workflow_dispatch')
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          # Maç günü İstanbul saatiyle 06:00'da başlar (bkz. src/lib/dates.ts)
+          today=$(TZ=Europe/Istanbul date -d '-6 hours' +%F)
+          tomorrow=$(TZ=Europe/Istanbul date -d '+18 hours' +%F)
+          for d in "$today" "$tomorrow"; do
+            for path in "/trends?date=$d" "/?date=$d"; do
+              code=$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 120 "$SITE_URL$path")
+              echo "$path -> $code"
+            done
+          done
       - name: Player profiles
         continue-on-error: true # hata logda görünür ama iş "failed" olmaz, e-posta gelmez
         if: steps.secrets.outputs.ready == 'true' && (github.event.schedule == '0 4 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.job == 'players'))

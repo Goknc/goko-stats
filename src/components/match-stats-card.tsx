@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
+import { statLabel } from "@/lib/stat-labels";
 
 export interface TeamStatLine {
   period: string; // FULL | H1 | H2
@@ -38,12 +40,13 @@ interface MatchStatsCardProps {
 }
 
 const PERIODS = [
-  { key: "FULL", label: "Maç" },
-  { key: "H1", label: "1. Yarı" },
-  { key: "H2", label: "2. Yarı" },
+  { key: "FULL", label: { tr: "Maç", en: "Match" } },
+  { key: "H1", label: { tr: "1. Yarı", en: "1st half" } },
+  { key: "H2", label: { tr: "2. Yarı", en: "2nd half" } },
 ] as const;
 
 export function MatchStatsCard({ stats, homeId, awayId, homeName, awayName }: MatchStatsCardProps) {
+  const { locale } = useI18n();
   const [period, setPeriod] = useState<string>("FULL");
   const row = (p: string, teamId: number) => stats.find((s) => s.period === p && s.teamId === teamId);
   if (!row("FULL", homeId) || !row("FULL", awayId)) return null;
@@ -59,7 +62,7 @@ export function MatchStatsCard({ stats, homeId, awayId, homeName, awayName }: Ma
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <CardTitle className="text-xl">Maç istatistikleri</CardTitle>
+        <CardTitle className="text-xl">{locale === "tr" ? "Maç istatistikleri" : "Match stats"}</CardTitle>
         {available.length > 1 && (
           <div role="tablist" className="flex rounded-full border-2 border-foreground bg-white p-1 shadow-[3px_3px_0_var(--ink)]">
             {available.map((p) => (
@@ -73,7 +76,7 @@ export function MatchStatsCard({ stats, homeId, awayId, homeName, awayName }: Ma
                   period === p.key ? "bg-foreground text-white" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {p.label}
+                {p.label[locale]}
               </button>
             ))}
           </div>
@@ -85,7 +88,7 @@ export function MatchStatsCard({ stats, homeId, awayId, homeName, awayName }: Ma
           <span className="text-away-text">{awayName}</span>
         </div>
         {ROWS.map(({ key, label }) => (
-          <StatBar key={key} label={label} home={value(home, key)} away={value(away, key)} />
+          <StatBar key={key} label={statLabel(label, locale)} home={value(home, key)} away={value(away, key)} />
         ))}
       </CardContent>
     </Card>

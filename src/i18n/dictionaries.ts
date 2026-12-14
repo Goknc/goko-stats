@@ -85,7 +85,7 @@ const en: Dictionary = {
     legal:
       "Nothing on this site is betting or gambling advice, and it is not meant to encourage betting; the site has no betting links, adverts or odds. Score predictions are statistical model output.",
     language: "Language",
-    partial: "The English version is in progress; some pages are still in Turkish.",
+    partial: "",
   },
   notFound: {
     title: "Page not found",

@@ -1,12 +1,13 @@
 // Sosyal paylaşımlar: kulüp tweetleri ve maç özet videoları (BSD /social). Kartlar kaynağa (X, YouTube) yeni sekmede gider.
 import type { SocialItem } from "@/lib/extras";
-import { TZ } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { getLocale } from "@/i18n/server";
 
-const when = (d: Date) => d.toLocaleString("tr-TR", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-export function SocialFeed({ items, className }: { items: SocialItem[]; className?: string }) {
+export async function SocialFeed({ items, className }: { items: SocialItem[]; className?: string }) {
   if (!items.length) return null;
+  const locale = await getLocale();
+  const when = (d: Date) => formatDate(d, locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3", className)}>
       {items.map((p) => (

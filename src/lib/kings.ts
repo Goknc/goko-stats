@@ -11,6 +11,8 @@ import { canonicalLeagueId, currentSeasonSql } from "./engine/leagues";
 import { rankKings, type KingRow, type KingSort, type KingTotal } from "./engine/king-board";
 import { byLeaguePopularity } from "./league-order";
 import { trLeague, trTeam } from "./team-names";
+import { statLabel } from "./stat-labels";
+import { currentLocale } from "../i18n/context";
 
 // Her tabloda en fazla bu kadar sıra gösterilir (eşitlikte biraz fazlası)
 export const KING_MAX_ROWS = 50;
@@ -103,7 +105,7 @@ export function kingLeagues(): Promise<KingLeague[]> {
       const id = canonicalLeagueId(r.id);
       const prev = merged.get(id);
       if (prev) prev.matches += r.matches;
-      else merged.set(id, { id, name: trLeague(r.name), seasonName: r.seasonName, matches: r.matches });
+      else merged.set(id, { id, name: trLeague(r.name, currentLocale()), seasonName: r.seasonName, matches: r.matches });
     }
     return [...merged.values()].sort((a, b) => byLeaguePopularity(a.name, b.name));
   });
@@ -182,7 +184,7 @@ export function kingBoard(
       sort,
       decimals: !!stat.decimals,
       averageOnly: !!stat.averageOnly,
-      rows: rankKings(rows.map((r) => ({ ...r, teamName: trTeam(r.teamName) })), KING_MAX_ROWS, sort),
+      rows: rankKings(rows.map((r) => ({ ...r, teamName: trTeam(r.teamName, currentLocale()) })), KING_MAX_ROWS, sort),
       minMatches: sort === "perMatch" ? (rows[0]?.minMatches ?? null) : null,
     };
   });
@@ -263,8 +265,9 @@ export async function playerKingHighlights(playerId: number, position: string | 
   const scopes: { name: string; leagueId: number | null; ids: number[] | null }[] = leagues
     .filter((l) => playedCanonical.has(l.id))
     .map((l) => ({ name: l.name, leagueId: l.id, ids: ids.filter((id) => canonicalLeagueId(id) === l.id) }));
-  scopes.push({ name: "Tüm ligler", leagueId: null, ids: null });
-  const positionLabel = position ? (POSITION_PLURAL[position] ?? null) : null;
+  const lang = currentLocale();
+  scopes.push({ name: statLabel("Tüm ligler", lang), leagueId: null, ids: null });
+  const positionLabel = position && POSITION_PLURAL[position] ? statLabel(POSITION_PLURAL[position], lang) : null;
 
   const out: KingHighlight[] = [];
   for (const scope of scopes) {
@@ -273,7 +276,7 @@ export async function playerKingHighlights(playerId: number, position: string | 
     const peers = positionLabel ? rows.filter((r) => r.position === position) : [];
     for (const key of HIGHLIGHT_STATS) {
       const stat = kingStat(key);
-      const base = { statKey: key, statName: stat.name, decimals: !!stat.decimals, scope: scope.name, leagueId: scope.leagueId };
+      const base = { statKey: key, statName: statLabel(stat.name, lang), decimals: !!stat.decimals, scope: scope.name, leagueId: scope.leagueId };
       const overall = rankKings(toTotals(rows, key), KING_HIGHLIGHT_TOP).find((r) => r.playerId === playerId);
       if (overall) {
         out.push({ ...base, rank: overall.rank, total: overall.total, position: null, positionLabel: null });

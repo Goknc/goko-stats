@@ -2,6 +2,7 @@
 // Maç maç sütun grafiği: eşiği karşılayan sütun yeşil, karşılamayan pembe.
 // Soldan sağa en yeniden eskiye. Sütun genişliği sınırlı (az maçta dev sütun olmaz), ölçek çizginin
 // üstünde ve altında pay bırakır. Sunucu bileşeni; üzerine gelince maç bilgisi (title) görünür.
+import { getLocale } from "@/i18n/server";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { passesLine, type LineDir } from "@/lib/engine/team-metrics";
@@ -21,7 +22,8 @@ export function axisMax(values: number[], line: number): number {
   return Math.max(2, Math.ceil(top * 1.2));
 }
 
-export function BarChart({ bars, line, dir }: { bars: Bar[]; line: number; dir: LineDir }) {
+export async function BarChart({ bars, line, dir }: { bars: Bar[]; line: number; dir: LineDir }) {
+  const locale = await getLocale();
   const max = axisMax(bars.map((b) => b.value), line);
   const pct = (v: number) => (v / max) * 100;
   const ticks = [...new Set([0, Math.round(max / 2), max])];
@@ -48,7 +50,7 @@ export function BarChart({ bars, line, dir }: { bars: Bar[]; line: number; dir: 
             {/* Çizgi */}
             <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-[var(--purple)]" style={{ bottom: `${pct(line)}%` }}>
               <span className="absolute -top-3 right-0 rounded-full bg-[var(--purple)] px-2 text-xs font-bold tabular-nums text-white">
-                {dir === "over" ? `${Math.ceil(line)}+` : `En fazla ${Math.floor(line)}`}
+                {dir === "over" ? `${Math.ceil(line)}+` : (locale === "en" ? `At most ${Math.floor(line)}` : `En fazla ${Math.floor(line)}`)}
               </span>
             </div>
 

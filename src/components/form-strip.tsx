@@ -6,6 +6,7 @@ interface FormStripProps {
   outcomes: (boolean | null)[]; // en yeniden eskiye (maç kaydı sırası)
   labels?: string[]; // kutucuğun üzerine gelince görünen maç bilgisi
   size?: "sm" | "md" | "lg" | "auto"; // auto: küçük ekranda sm, geniş ekranda md
+  locale?: "tr" | "en";
 }
 
 function Mark({ hit }: { hit: boolean }) {
@@ -18,13 +19,13 @@ function Mark({ hit }: { hit: boolean }) {
 
 const SIZES = { sm: "size-4 rounded-md", md: "size-5 rounded-md", lg: "aspect-square min-w-0 max-w-6 flex-1 basis-0 rounded-md border-[1.5px] border-foreground", auto: "size-4 rounded-md xl:size-5" };
 
-export function FormStrip({ outcomes, labels, size = "md" }: FormStripProps) {
+export function FormStrip({ outcomes, labels, size = "md", locale = "tr" }: FormStripProps) {
   const items = outcomes.map((outcome, i) => ({ outcome, label: labels?.[i] })).reverse();
   const hits = outcomes.filter((o) => o === true).length;
   const total = outcomes.filter((o) => o !== null).length;
 
   return (
-    <div className={cn("flex", size === "lg" ? "gap-[3px]" : "flex-wrap gap-0.75")} role="img" aria-label={`${total} maçın ${hits} tanesinde gerçekleşti`}>
+    <div className={cn("flex", size === "lg" ? "gap-[3px]" : "flex-wrap gap-0.75")} role="img" aria-label={locale === "tr" ? `${total} maçın ${hits} tanesinde gerçekleşti` : `Happened in ${hits} of ${total} matches`}>
       {items.map((item, i) => (
         <span
           key={i}

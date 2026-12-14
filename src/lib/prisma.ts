@@ -1,11 +1,13 @@
 // src/lib/prisma.ts
 // Uygulamanın her yerinde kullanılacak tek veritabanı bağlantısı.
 // Uygulamada takım ve turnuva adları okunurken Türkçeye çevrilir (bkz. lib/team-names.ts): "Latvia" → "Letonya".
+// İngilizce bağlamda (i18n/context: withLocale("en", ...)) veritabanındaki özgün ad kalır.
 // Veritabanındaki kayıt değişmez; senkron scriptleri (scripts/) adları çevrilmeden, BSD'den geldiği gibi okur.
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
 import { trLeague, trTeam } from "./team-names";
+import { currentLocale } from "../i18n/context";
 
 function createClient() {
   const base = new PrismaClient({
@@ -14,10 +16,10 @@ function createClient() {
   const localized = base.$extends({
     result: {
       team: {
-        name: { needs: { name: true }, compute: (t) => trTeam(t.name) },
+        name: { needs: { name: true }, compute: (t) => trTeam(t.name, currentLocale()) },
       },
       league: {
-        name: { needs: { name: true }, compute: (l) => trLeague(l.name) },
+        name: { needs: { name: true }, compute: (l) => trLeague(l.name, currentLocale()) },
       },
     },
   });

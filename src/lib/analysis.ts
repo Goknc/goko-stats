@@ -2,8 +2,9 @@
 // Bir maçın tüm trend oranlarını, maç maç kayıtlarını ve öne çıkan trendlerini hesaplar.
 // Veritabanından okur, hesaplamayı motora (src/lib/engine) bırakır.
 import { prisma } from "./prisma";
-import { availabilityLabel, injuryName } from "./engine/player-bio";
+import { absence } from "./engine/player-bio";
 import { sharedCached } from "./shared-cache";
+import { currentLocale } from "../i18n/context";
 import { DEFAULT_SAMPLE, type SampleSettings } from "./app-settings";
 import { trendsForLeague } from "./trend-config";
 import {
@@ -34,6 +35,9 @@ export interface EvidenceRow {
   score?: string;
   isHome?: boolean;
 }
+
+// Maç şeridindeki bir kutucuk için gereken alanlar (günün trendleri önbelleği yalnızca bunları tutar)
+export type StripRow = Pick<EvidenceRow, "matchId" | "outcome" | "value" | "opponentId" | "opponentName" | "score"> & { label?: string };
 
 export interface RateSummary {
   hits: number;
@@ -189,9 +193,10 @@ function summarizeTeam(
     lowSample: sample.lowSample,
     evidence: r.evidence.map(({ item, outcome }) => {
       const row = rows.get(item.id)!;
+      const en = currentLocale() === "en";
       const extras = [
-        row.totalCorners !== null ? `${row.totalCorners} korner` : null,
-        row.totalCards !== null ? `${row.totalCards} kart` : null,
+        row.totalCorners !== null ? `${row.totalCorners} ${en ? "corners" : "korner"}` : null,
+        row.totalCards !== null ? `${row.totalCards} ${en ? "cards" : "kart"}` : null,
       ].filter(Boolean);
       const isHome = row.homeTeamId === teamId;
       return {
@@ -202,7 +207,7 @@ function summarizeTeam(
         score: isHome ? `${row.homeScore}-${row.awayScore}` : `${row.awayScore}-${row.homeScore}`,
         isHome,
         label:
-          `${row.homeName} ${row.homeScore}-${row.awayScore} ${row.awayName} (İY ${row.homeScoreHt}-${row.awayScoreHt})` +
+          `${row.homeName} ${row.homeScore}-${row.awayScore} ${row.awayName} (${en ? "HT" : "İY"} ${row.homeScoreHt}-${row.awayScoreHt})` +
           (extras.length ? ` · ${extras.join(" · ")}` : ""),
         outcome,
       };
@@ -239,6 +244,7 @@ export async function playerHistory(playerIds: number[], from: Date, to: Date): 
   });
   const listedStarters = new Set(starterRows.map((l) => `${l.matchId}-${l.playerId}`));
 
+  const en = currentLocale() === "en";
   const byPlayer = new Map<number, PlayerRow[]>();
   for (const s of stats) {
     const m = s.match;
@@ -269,8 +275,11 @@ export async function playerHistory(playerIds: number[], from: Date, to: Date): 
       yellowCards: s.yellowCards,
       label:
         `${m.homeTeam.name} ${m.homeScore}-${m.awayScore} ${m.awayTeam.name} · ` +
-        `${s.goals}G ${s.assists}A · şut ${s.shotsOnTarget}/${s.shotsTotal} · ${s.tackles} top kapma · ${s.fouls} faul` +
-        (s.yellowCards ? " · sarı kart" : ""),
+        (en
+          ? `${s.goals}G ${s.assists}A · shots ${s.shotsOnTarget}/${s.shotsTotal} · ${s.tackles} tackles · ${s.fouls} fouls` +
+            (s.yellowCards ? " · yellow card" : "")
+          : `${s.goals}G ${s.assists}A · şut ${s.shotsOnTarget}/${s.shotsTotal} · ${s.tackles} top kapma · ${s.fouls} faul` +
+            (s.yellowCards ? " · sarı kart" : "")),
     };
     if (!byPlayer.has(s.playerId)) byPlayer.set(s.playerId, []);
     byPlayer.get(s.playerId)!.push(row);
@@ -396,9 +405,7 @@ async function computeAnalysis(matchId: number, options: AnalysisOptions = {}): 
       });
       playerInfo[p.id] = {
         position: p.position,
-        injury: availabilityLabel(p.availability)
-          ? [availabilityLabel(p.availability), injuryName(p.injuryType)].filter(Boolean).join(" · ")
-          : null,
+        injury: absence(p.availability, p.injuryType, currentLocale())?.text ?? null,
         games: sample.items.map(toGame),
       };
 

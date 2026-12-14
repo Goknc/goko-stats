@@ -5,12 +5,21 @@
 // StripGroup içindeyse aynı gruptaki şeritler birlikte kayar.
 import Link from "next/link";
 import { TeamLogo } from "@/components/entity-image";
-import type { EvidenceRow } from "@/lib/analysis";
+import type { StripRow } from "@/lib/analysis";
+import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/utils";
 
 // slots: şeridin ayıracağı kutucuk sayısı (alt alta iki şerit hizalı kalsın diye); eksikler boş yer tutar
 // show: "score" takımın gözünden skor, "value" oyuncunun o maçtaki sayısı (oyuncu trendleri)
-export function MatchStrip({ evidence, slots = 0, show = "score" }: { evidence: EvidenceRow[]; slots?: number; show?: "score" | "value" }) {
+// Kutucuğun açıklaması: kayıtlı uzun açıklama yoksa (günün trendleri önbelleği) rakip ve skor
+const titleOf = (e: StripRow, show: "score" | "value") => {
+  const base = e.label ?? [e.opponentName, e.score].filter(Boolean).join(" ");
+  return show === "value" && e.score && e.label ? `${e.label} · ${e.score}` : base;
+};
+
+export function MatchStrip({
+  evidence, slots = 0, show = "score", locale = "tr",
+}: { evidence: StripRow[]; slots?: number; show?: "score" | "value"; locale?: Locale }) {
   const hits = evidence.filter((e) => e.outcome === true).length;
   const total = evidence.filter((e) => e.outcome !== null).length;
 
@@ -19,7 +28,7 @@ export function MatchStrip({ evidence, slots = 0, show = "score" }: { evidence: 
       data-strip
       className="pop-scroll flex gap-1 overflow-x-auto pb-2 pl-0.5 pr-1.5 pt-2"
       role="img"
-      aria-label={`${total} maçın ${hits} tanesinde gerçekleşti`}
+      aria-label={locale === "tr" ? `${total} maçın ${hits} tanesinde gerçekleşti` : `Happened in ${hits} of ${total} matches`}
     >
       {/* evidence en yeniden eskiye gelir */}
       {evidence.map((e, i) => (
@@ -27,7 +36,7 @@ export function MatchStrip({ evidence, slots = 0, show = "score" }: { evidence: 
           key={e.matchId}
           href={`/matches/${e.matchId}`}
           prefetch={false}
-          title={show === "value" && e.score ? `${e.label} · ${e.score}` : e.label}
+          title={titleOf(e, show)}
           className={cn(
             "relative flex min-w-[38px] max-w-14 flex-1 basis-0 flex-col items-center gap-0.5 rounded-xl border-2 border-foreground px-0.5 pb-1 pt-1.5 transition-transform hover:-translate-y-1 hover:-rotate-3",
             e.outcome === null ? "bg-unknown" : e.outcome ? "bg-[#b9f5df]" : "bg-[#ffc2dc]",

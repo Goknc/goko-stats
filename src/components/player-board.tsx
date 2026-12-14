@@ -9,11 +9,68 @@ import { Minus, Plus } from "lucide-react";
 import { BOARD_SIZES, BOARD_STATS, boardRow, type BoardFilter, type BoardStat } from "@/lib/engine/player-board";
 import type { BoardPlayer } from "@/lib/player-board";
 import { PlayerPhoto, TeamLogo } from "@/components/entity-image";
-import { TZ } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { statLabel as statName } from "@/lib/stat-labels";
+import { useI18n } from "@/i18n/client";
+import { defineMessages, formatPercent } from "@/i18n/config";
 
-const POSITIONS: Record<string, string> = { G: "KL", D: "DF", M: "OS", F: "FV" };
-const formatDate = (t: number) => new Date(t).toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "short", year: "2-digit" });
+const M = defineMessages(
+  {
+    positions: { G: "KL", D: "DF", M: "OS", F: "FV" } as Record<string, string>,
+    stat: "İstatistik",
+    matchCount: "Maç sayısı",
+    last: (n: number) => `Son ${n}`,
+    threshold: "Eşik",
+    lower: "Eşiği azalt",
+    raise: "Eşiği artır",
+    venue: "Saha",
+    all: "Tümü",
+    home: "Evinde",
+    away: "Deplasmanda",
+    team: "Takım",
+    both: "İki takım",
+    nationalOnly: "Yalnızca milli takım",
+    startsOnly: "Yalnızca ilk 11",
+    help: (stat: string, line: number, national: boolean) =>
+      `Kutucukta oyuncunun o maçtaki ${stat.toLocaleLowerCase("tr")} sayısı: ${line}+ ise yeşil, değilse kırmızı. En soldaki en son maç; ${national ? "yalnızca milli takım maçları" : "kulüp ve milli takım maçları birlikte"}, süre aldığı maçlar sayılır. Gri kutucukta o maç için veri yok.`,
+    player: "Oyuncu",
+    lastN: (n: number) => `Son ${n} maç`,
+    hits: "Tutan",
+    cell: (date: string, home: boolean, opp: string, score: string, min: number, started: boolean, national: boolean) =>
+      `${date} · ${home ? "ev" : "dep"} · ${opp} ${score} · ${min} dk${started ? "" : " (yedekten)"}${national ? " · milli" : ""}`,
+    noData: "Veri yok",
+    empty: "Bu seçimde gösterilecek oyuncu yok.",
+    dashed: "Kesik çizgili kutucuk: oyuncu o maça yedekten girdi.",
+  },
+  {
+    positions: { G: "GK", D: "DF", M: "MF", F: "FW" },
+    stat: "Stat",
+    matchCount: "Matches",
+    last: (n: number) => `Last ${n}`,
+    threshold: "Threshold",
+    lower: "Lower threshold",
+    raise: "Raise threshold",
+    venue: "Venue",
+    all: "All",
+    home: "Home",
+    away: "Away",
+    team: "Team",
+    both: "Both teams",
+    nationalOnly: "National team only",
+    startsOnly: "Starts only",
+    help: (stat: string, line: number, national: boolean) =>
+      `Each box shows the player's ${stat.toLowerCase()} in that match: green if ${line}+, red otherwise. Leftmost is the latest match; ${national ? "national team matches only" : "club and national team matches together"}, counting matches where they played. Grey means no data for that match.`,
+    player: "Player",
+    lastN: (n: number) => `Last ${n} matches`,
+    hits: "Hits",
+    cell: (date: string, home: boolean, opp: string, score: string, min: number, started: boolean, national: boolean) =>
+      `${date} · ${home ? "home" : "away"} · ${opp} ${score} · ${min} min${started ? "" : " (sub)"}${national ? " · national" : ""}`,
+    noData: "No data",
+    empty: "No players to show for this selection.",
+    dashed: "Dashed box: the player came off the bench in that match.",
+  },
+);
 
 function Pills<T extends string | number>({
   options, value, onChange, label,
@@ -61,6 +118,8 @@ interface PlayerBoardProps {
 }
 
 export function PlayerBoard({ home, away, players, national }: PlayerBoardProps) {
+  const { locale } = useI18n();
+  const t = M[locale];
   const [stat, setStat] = useState<BoardStat>("shotsTotal");
   const [line, setLine] = useState(1);
   const [size, setSize] = useState<number>(10);
@@ -85,13 +144,13 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
       );
   }, [players, stat, line, size, venue, nationalOnly, startsOnly, side]);
 
-  const statLabel = BOARD_STATS.find((s) => s.key === stat)!.label;
+  const statLabel = statName(BOARD_STATS.find((s) => s.key === stat)!.label, locale);
   const teamOf = (p: BoardPlayer) => (p.side === "home" ? home : away);
 
   return (
     <div className="space-y-5">
       {/* İstatistik */}
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="İstatistik">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.stat}>
         {BOARD_STATS.map((s) => (
           <button
             key={s.key}
@@ -104,52 +163,49 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
               stat === s.key ? "bg-foreground text-white" : "bg-white",
             )}
           >
-            {s.label}
+            {statName(s.label, locale)}
           </button>
         ))}
       </div>
 
       {/* Maç sayısı, eşik, saha, takım ve seçimler */}
       <div className="flex flex-wrap items-center gap-3">
-        <Pills label="Maç sayısı" options={BOARD_SIZES.map((n) => ({ key: n, label: `Son ${n}` }))} value={size} onChange={setSize} />
-        <div className="flex items-center rounded-full border-2 border-foreground bg-white p-1 shadow-[3px_3px_0_var(--ink)]" aria-label="Eşik">
-          <button type="button" onClick={() => setLine((l) => Math.max(1, l - 1))} aria-label="Eşiği azalt" className="rounded-full p-1 hover:bg-secondary">
+        <Pills label={t.matchCount} options={BOARD_SIZES.map((n) => ({ key: n, label: t.last(n) }))} value={size} onChange={setSize} />
+        <div className="flex items-center rounded-full border-2 border-foreground bg-white p-1 shadow-[3px_3px_0_var(--ink)]" aria-label={t.threshold}>
+          <button type="button" onClick={() => setLine((l) => Math.max(1, l - 1))} aria-label={t.lower} className="rounded-full p-1 hover:bg-secondary">
             <Minus className="size-4" />
           </button>
           <span className="poster min-w-14 text-center text-lg tabular-nums">{line}+</span>
-          <button type="button" onClick={() => setLine((l) => l + 1)} aria-label="Eşiği artır" className="rounded-full p-1 hover:bg-secondary">
+          <button type="button" onClick={() => setLine((l) => l + 1)} aria-label={t.raise} className="rounded-full p-1 hover:bg-secondary">
             <Plus className="size-4" />
           </button>
         </div>
         <Pills
-          label="Saha"
-          options={[{ key: "all", label: "Tümü" }, { key: "home", label: "Evinde" }, { key: "away", label: "Deplasmanda" }] as const}
+          label={t.venue}
+          options={[{ key: "all", label: t.all }, { key: "home", label: t.home }, { key: "away", label: t.away }] as const}
           value={venue}
           onChange={setVenue}
         />
         <Pills
-          label="Takım"
-          options={[{ key: "both", label: "İki takım" }, { key: "home", label: home.name }, { key: "away", label: away.name }] as const}
+          label={t.team}
+          options={[{ key: "both", label: t.both }, { key: "home", label: home.name }, { key: "away", label: away.name }] as const}
           value={side}
           onChange={setSide}
         />
-        <Check checked={nationalOnly} onChange={setNationalOnly}>Yalnızca milli takım</Check>
-        <Check checked={startsOnly} onChange={setStartsOnly}>Yalnızca ilk 11</Check>
+        <Check checked={nationalOnly} onChange={setNationalOnly}>{t.nationalOnly}</Check>
+        <Check checked={startsOnly} onChange={setStartsOnly}>{t.startsOnly}</Check>
       </div>
 
-      <p className="text-sm text-muted-foreground">
-        Kutucukta oyuncunun o maçtaki {statLabel.toLocaleLowerCase("tr")} sayısı: {line}+ ise yeşil, değilse kırmızı. En soldaki en son maç;
-        {nationalOnly ? " yalnızca milli takım maçları" : " kulüp ve milli takım maçları birlikte"}, süre aldığı maçlar sayılır. Gri kutucukta o maç için veri yok.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.help(statLabel, line, nationalOnly)}</p>
 
       {/* Tablo: dar ekranda kutucuklar yana kayar */}
       <div className="overflow-x-auto rounded-2xl border-2 border-foreground bg-white">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b-2 border-foreground bg-secondary/70 text-left">
-              <th className="px-3 py-2 font-bold">Oyuncu</th>
-              <th className="px-2 py-2 font-bold">Son {size} maç</th>
-              <th className="px-3 py-2 text-right font-bold">Tutan</th>
+              <th className="px-3 py-2 font-bold">{t.player}</th>
+              <th className="px-2 py-2 font-bold">{t.lastN(size)}</th>
+              <th className="px-3 py-2 text-right font-bold">{t.hits}</th>
             </tr>
           </thead>
           <tbody>
@@ -167,7 +223,7 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
                       <span className="block max-w-44 truncate font-bold">{p.name}</span>
                       <span className="text-xs font-semibold text-muted-foreground">
                         {p.jerseyNumber !== null && `#${p.jerseyNumber} · `}
-                        {(p.position && POSITIONS[p.position]) ?? "–"}
+                        {(p.position && t.positions[p.position]) ?? "–"}
                       </span>
                     </span>
                   </Link>
@@ -177,7 +233,7 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
                     {row.cells.map((c) => (
                       <span
                         key={c.game.matchId}
-                        title={`${formatDate(c.game.date)} · ${c.game.isHome ? "ev" : "dep"} · ${c.game.opponentName} ${c.game.score} · ${c.game.minutes} dk${c.game.started ? "" : " (yedekten)"}${c.game.national ? " · milli" : ""}`}
+                        title={t.cell(formatDate(c.game.date, locale, { day: "numeric", month: "short", year: "2-digit" }), c.game.isHome, c.game.opponentName, c.game.score, c.game.minutes, c.game.started, c.game.national)}
                         className={cn(
                           "flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-foreground font-black tabular-nums",
                           c.hit === null ? "bg-secondary text-muted-foreground" : c.hit ? "bg-[var(--hit-block)] text-white" : "bg-[var(--miss-block)] text-white",
@@ -194,7 +250,7 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
                 </td>
                 <td className="px-3 py-2 text-right">
                   {row.total === 0 ? (
-                    <span className="text-muted-foreground">Veri yok</span>
+                    <span className="text-muted-foreground">{t.noData}</span>
                   ) : (
                     <span className="flex items-center justify-end gap-2 whitespace-nowrap">
                       <span className="tabular-nums text-muted-foreground">
@@ -206,7 +262,7 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
                           row.rate! >= 0.7 ? "bg-[var(--hit-block)] text-white" : row.rate! >= 0.4 ? "bg-[var(--yellow)]" : "bg-white",
                         )}
                       >
-                        %{Math.round(row.rate! * 100)}
+                        {formatPercent(Math.round(row.rate! * 100), locale)}
                       </span>
                     </span>
                   )}
@@ -216,14 +272,14 @@ export function PlayerBoard({ home, away, players, national }: PlayerBoardProps)
             {rows.length === 0 && (
               <tr>
                 <td colSpan={3} className="px-4 py-8 text-center text-muted-foreground">
-                  Bu seçimde gösterilecek oyuncu yok.
+                  {t.empty}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">Kesik çizgili kutucuk: oyuncu o maça yedekten girdi.</p>
+      <p className="text-xs text-muted-foreground">{t.dashed}</p>
     </div>
   );
 }

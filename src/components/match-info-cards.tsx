@@ -3,8 +3,35 @@ import type { RefereeInfo, SocialItem } from "@/lib/extras";
 import { Card, CardContent } from "@/components/ui/card";
 import { SocialFeed } from "@/components/social-feed";
 import { trCountry } from "@/lib/team-names";
+import { defineMessages, formatNumber } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
 
-const dec = (n: number | null, digits = 2) => (n === null ? "–" : n.toFixed(digits).replace(".", ","));
+const M = defineMessages(
+  {
+    referee: "Hakem",
+    yellow: "Sarı / maç",
+    red: "Kırmızı / maç",
+    fouls: "Faul / maç",
+    goals: "Gol / maç",
+    averages: (n: number | null, career: number | null) =>
+      `Ortalamalar hakemin son ${n ?? "?"} maçından${career ? ` (kariyerinde ${career} maç)` : ""}. Kaynak: Bzzoiro Sports Data.`,
+    facts: "Maç öncesi notlar",
+    factsSource: "Bzzoiro Sports Data'nın maç öncesi notları (İngilizce).",
+    social: "Videolar ve paylaşımlar",
+  },
+  {
+    referee: "Referee",
+    yellow: "Yellows / match",
+    red: "Reds / match",
+    fouls: "Fouls / match",
+    goals: "Goals / match",
+    averages: (n: number | null, career: number | null) =>
+      `Averages from the referee's last ${n ?? "?"} matches${career ? ` (${career} in their career)` : ""}. Source: Bzzoiro Sports Data.`,
+    facts: "Pre-match notes",
+    factsSource: "Pre-match notes from Bzzoiro Sports Data.",
+    social: "Videos and posts",
+  },
+);
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -15,37 +42,38 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RefereeCard({ referee }: { referee: RefereeInfo }) {
+export async function RefereeCard({ referee }: { referee: RefereeInfo }) {
+  const locale = await getLocale();
+  const t = M[locale];
+  const dec = (n: number | null, digits = 2) => (n === null ? "–" : formatNumber(n, locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }));
   return (
     <Card>
       <CardContent className="space-y-4 pt-6">
         <div>
-          <h2 className="poster text-2xl">Hakem</h2>
+          <h2 className="poster text-2xl">{t.referee}</h2>
           <p className="mt-1 text-lg font-bold">
             {referee.name}
-            {referee.country && <span className="ml-2 text-sm font-semibold text-muted-foreground">{trCountry(referee.country)}</span>}
+            {referee.country && <span className="ml-2 text-sm font-semibold text-muted-foreground">{trCountry(referee.country, locale)}</span>}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="Sarı / maç" value={dec(referee.avgYellow)} />
-          <Stat label="Kırmızı / maç" value={dec(referee.avgRed)} />
-          <Stat label="Faul / maç" value={dec(referee.avgFouls, 1)} />
-          <Stat label="Gol / maç" value={dec(referee.avgGoals)} />
+          <Stat label={t.yellow} value={dec(referee.avgYellow)} />
+          <Stat label={t.red} value={dec(referee.avgRed)} />
+          <Stat label={t.fouls} value={dec(referee.avgFouls, 1)} />
+          <Stat label={t.goals} value={dec(referee.avgGoals)} />
         </div>
-        <p className="text-xs text-muted-foreground">
-          Ortalamalar hakemin son {referee.matches ?? "?"} maçından
-          {referee.careerGames ? ` (kariyerinde ${referee.careerGames} maç)` : ""}. Kaynak: Bzzoiro Sports Data.
-        </p>
+        <p className="text-xs text-muted-foreground">{t.averages(referee.matches, referee.careerGames)}</p>
       </CardContent>
     </Card>
   );
 }
 
-export function FunFactsCard({ facts }: { facts: string[] }) {
+export async function FunFactsCard({ facts }: { facts: string[] }) {
+  const t = M[await getLocale()];
   return (
     <Card>
       <CardContent className="space-y-3 pt-6">
-        <h2 className="poster text-2xl">Maç öncesi notlar</h2>
+        <h2 className="poster text-2xl">{t.facts}</h2>
         <ul className="space-y-2">
           {facts.map((f) => (
             <li key={f} className="flex gap-2">
@@ -56,18 +84,19 @@ export function FunFactsCard({ facts }: { facts: string[] }) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">Bzzoiro Sports Data&apos;nın maç öncesi notları (İngilizce).</p>
+        <p className="text-xs text-muted-foreground">{t.factsSource}</p>
       </CardContent>
     </Card>
   );
 }
 
-export function MatchSocialCard({ items }: { items: SocialItem[] }) {
+export async function MatchSocialCard({ items }: { items: SocialItem[] }) {
   if (!items.length) return null;
+  const t = M[await getLocale()];
   return (
     <Card>
       <CardContent className="space-y-4 pt-6">
-        <h2 className="poster text-2xl">Videolar ve paylaşımlar</h2>
+        <h2 className="poster text-2xl">{t.social}</h2>
         <SocialFeed items={items} />
       </CardContent>
     </Card>
