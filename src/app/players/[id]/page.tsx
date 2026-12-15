@@ -31,7 +31,7 @@ import { TRENDS, trendName } from "@/lib/trend-config";
 import { statLabel as statName } from "@/lib/stat-labels";
 import { getLocale } from "@/i18n/server";
 import { withLocale } from "@/i18n/context";
-import { defineMessages, formatNumber, formatPercent, INTL_LOCALE, type Locale } from "@/i18n/config";
+import { defineMessages, formatNumber, formatOrdinal, formatPercent, INTL_LOCALE, type Locale } from "@/i18n/config";
 import { isPlayerStatKey } from "@/lib/engine/trends";
 import { TZ } from "@/lib/dates";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,25 +77,25 @@ const M = defineMessages(
     per90Sub: (v: string) => `${v} / 90 dk`, perMatchSub: (v: string) => `${v} / maç`, ratedSub: (n: number) => `${n} maç`, noData: "Veri yok",
     hlTitle: "Öne çıkan özellikler",
     hlSub: (n: number) =>
-      `İlk 11 başladığı son ${n} maçta en istikrarlı olduğu istatistikler. Her kutucukta rakip, o maçta yaptığı sayı ve oynadığı dakika yer alır; en soldaki kutucuk en son maçtır.`,
+      `İlk 11 başladığı son ${n} maçta en istikrarlı olduğu istatistikler. En soldaki kutucuk en son maç.`,
     hlEmpty: "Öne çıkan özelliklerin hesaplanması için ilk 11 başladığı en az 5 maç gerekiyor.",
     detTitle: "Detaylı istatistikler",
-    detSub: "Büyük sayı toplamı, altındaki sayılar ilk 11 maçı başına ve 90 dakikadaki ortalamayı gösterir.",
+    detSub: "Büyük sayı toplam. Altında maç başına ve 90 dakikada ortalama.",
     detPartial: (n: number, e: number) => ` Detaylı veri ${n} maçın ${e} tanesinde var.`,
     green: "Yeşil kartlar",
     greenSub: (peers: string, min: number, n: number) =>
-      ` güncel sezonda ${peers} arasında ilk %20'ye girdiği alanlardır (en az ${min} dakika oynayan ${n} oyuncu içinde, 90 dakika ortalamasına göre).`,
+      ` bu sezon ${peers} arasında ilk %20'de olduğu alanlar (en az ${min} dakika oynayan ${n} oyuncu, 90 dakika ortalaması).`,
     strengths: "Güçlü yönleri", ratioLabel: (l: string) => `${l} başarısı`,
     noExtras: "Bu maçlar için detaylı istatistik (pas, ikili mücadele, hava topu gibi) henüz yok.",
     chartTitle: "İstatistik grafiği", stat: "İstatistik", threshold: "Eşik", lower: "Eşiği düşür", raise: "Eşiği yükselt", avg: "Ort.",
     noExtraData: "Bu istatistik için ilk 11 maçlarında detaylı veri yok.",
     noStarts: "Bu filtrelere uyan, ilk 11'de başladığı maç yok.",
     chartNote: (stat: string, n: number) =>
-      `${stat}: yalnızca ilk 11'de başladığı maçlar, soldan sağa en yeniden eskiye. ${n} ve üzeri yaptığı maçlar yeşil görünür.`,
+      `${stat}: yalnızca ilk 11 maçları, en yeni solda. ${n} ve üzeri yeşil.`,
     logTitle: "Maç kaydı",
-    logSub: (n: number) => `Son ${n} maçın dökümü. Tablo yana ve aşağı kayar; maça tıklayınca maç sayfası açılır.`,
+    logSub: (n: number) => `Son ${n} maç. Maça tıklayınca maç sayfası açılır.`,
     match: "Maç", score: "Skor", min: "Dk", rating: "Puan", starter: "İlk 11", subOn: "Yedekten girdi",
-    logNote: "* Yedekten girdiği maç; ortalama ve oranlara katılmaz. – işareti o maç için detaylı veri olmadığını gösterir.",
+    logNote: "* Yedekten girdiği maç. Ortalamalara katılmaz. – o maç için veri yok demek.",
     noCareer: "Bu oyuncunun kariyer ve transfer geçmişi henüz yüklenmedi.",
     result: { W: "G", D: "B", L: "M" },
   },
@@ -127,25 +127,25 @@ const M = defineMessages(
     per90Sub: (v: string) => `${v} / 90`, perMatchSub: (v: string) => `${v} / match`, ratedSub: (n: number) => `${n} matches`, noData: "No data",
     hlTitle: "Standout stats",
     hlSub: (n: number) =>
-      `His most consistent stats over his last ${n} starts. Each tile shows the opponent, his number in that match and the minutes played; the leftmost tile is the latest match.`,
+      `His most consistent stats over his last ${n} starts. The leftmost box is the latest match.`,
     hlEmpty: "Standout stats need at least 5 starts.",
     detTitle: "Detailed stats",
-    detSub: "The big number is the total; the numbers below are the averages per start and per 90 minutes.",
+    detSub: "The big number is the total. Below are averages per match and per 90 minutes.",
     detPartial: (n: number, e: number) => ` Detailed data is available for ${e} of ${n} matches.`,
     green: "Green cards",
     greenSub: (peers: string, min: number, n: number) =>
-      ` are the areas where he is in the top 20% among ${peers} this season (out of ${n} players with at least ${min} minutes, per 90 minutes).`,
+      ` are where he is in the top 20% among ${peers} this season (${n} players with at least ${min} minutes, per 90 minutes).`,
     strengths: "Strengths", ratioLabel: (l: string) => `${l} (success rate)`,
     noExtras: "No detailed stats (passes, duels, aerials and so on) for these matches yet.",
     chartTitle: "Stat chart", stat: "Stat", threshold: "Line", lower: "Lower the line", raise: "Raise the line", avg: "Avg",
     noExtraData: "No detailed data for this stat in his starts.",
     noStarts: "No starts fit these filters.",
     chartNote: (stat: string, n: number) =>
-      `${stat}: starts only, newest to oldest from left to right. Matches where he reached ${n} or more are green.`,
+      `${stat}: starts only, newest on the left. ${n} or more is green.`,
     logTitle: "Match log",
-    logSub: (n: number) => `Breakdown of the last ${n} matches. The table scrolls sideways and down; click a match to open it.`,
+    logSub: (n: number) => `Last ${n} matches. Click a match to open it.`,
     match: "Match", score: "Score", min: "Min", rating: "Rating", starter: "Started", subOn: "Came off the bench",
-    logNote: "* Came off the bench; not counted in averages and rates. – means there is no detailed data for that match.",
+    logNote: "* Came off the bench. Not counted in averages. – means no data for that match.",
     noCareer: "This player's career and transfer history has not been loaded yet.",
     result: { W: "W", D: "D", L: "L" },
   },
@@ -608,9 +608,9 @@ async function render({ params, searchParams }: PageProps, locale: Locale) {
                       : "bg-white",
                 )}
               >
-                <span className="poster flex w-11 shrink-0 flex-col items-center text-4xl leading-none">
+                <span className="poster flex min-w-11 shrink-0 flex-col items-center text-4xl leading-none">
                   {k.rank === 1 && <Crown className="-mb-0.5 size-5 fill-[var(--pink)]" aria-hidden="true" />}
-                  {k.rank}
+                  {formatOrdinal(k.rank, locale)}
                 </span>
                 <span className="min-w-0 leading-tight">
                   <span className="block truncate font-extrabold">{k.statName}</span>

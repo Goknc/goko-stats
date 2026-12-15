@@ -7,26 +7,22 @@ import { LeagueLogo, TeamLogo } from "@/components/entity-image";
 import { trLeague, trTeam } from "@/lib/team-names";
 import { cn } from "@/lib/utils";
 import { getLocale } from "@/i18n/server";
-import { defineMessages, type Locale } from "@/i18n/config";
+import { defineMessages, formatOrdinal, type Locale } from "@/i18n/config";
 
 const M = defineMessages(
   {
     team: "Takım", p: "O", w: "G", d: "B", l: "M", goals: "Gol", gd: "Av", pts: "P", form: "Form",
     title: "Puan durumu", place: (pos: number, pts: number) => `${pos}. sıra · ${pts} puan`,
     all: (n: number) => `Tüm tablo (${n} takım)`,
-    note: "O: oynadığı maç, Av: averaj, P: puan. Soldaki mavi şerit üst tura ya da Avrupa'ya gidenleri, pembe şerit küme düşenleri gösterir.",
+    note: "O: maç, Av: averaj, P: puan. Mavi şerit üst tur ya da Avrupa, pembe şerit küme düşme.",
   },
   {
     team: "Team", p: "P", w: "W", d: "D", l: "L", goals: "Goals", gd: "GD", pts: "Pts", form: "Form",
-    title: "Standings", place: (pos: number, pts: number) => `${ordinal(pos)} · ${pts} pts`,
+    title: "Standings", place: (pos: number, pts: number) => `${formatOrdinal(pos, "en")} · ${pts} pts`,
     all: (n: number) => `Full table (${n} teams)`,
-    note: "P: played, GD: goal difference, Pts: points. The blue stripe on the left marks teams going through or into Europe, the pink stripe marks relegation.",
+    note: "P: played, GD: goal difference, Pts: points. Blue stripe is promotion or Europe, pink is relegation.",
   },
 );
-function ordinal(n: number) {
-  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
-  return `${n}${s}`;
-}
 
 const FORM: Record<string, { tr: string; tone: string }> = {
   W: { tr: "G", tone: "bg-hit-block text-white" },

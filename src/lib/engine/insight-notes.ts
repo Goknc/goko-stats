@@ -57,9 +57,9 @@ export function formNote(t: TeamContext, lang: Lang = "tr"): string | null {
     ? w === last.length ? `${t.name} won all of their last ${last.length} matches, ${goals}.`
       : l === last.length ? `${t.name} lost all of their last ${last.length} matches, ${goals}.`
       : `${t.name} have ${parts} in their last ${last.length} matches, ${goals}.`
-    : w === last.length ? `${t.name} son ${last.length} maçının hepsini kazandı; ${goals}.`
-      : l === last.length ? `${t.name} son ${last.length} maçının hepsini kaybetti; ${goals}.`
-      : `${t.name} son ${last.length} maçında ${parts} aldı; ${goals}.`;
+    : w === last.length ? `${t.name} son ${last.length} maçının hepsini kazandı. ${goals}.`
+      : l === last.length ? `${t.name} son ${last.length} maçının hepsini kaybetti. ${goals}.`
+      : `${t.name} son ${last.length} maçında ${parts} aldı. ${goals}.`;
   const all = t.recent.map((g) => resultOf(g.gf, g.ga));
   const wins = streak(all, (r) => r === "W");
   const unbeaten = streak(all, (r) => r !== "L");
@@ -100,8 +100,8 @@ export function restNote(h: TeamContext, a: TeamContext, lang: Lang = "tr"): str
   const tired = h.restDays < a.restDays ? h : a;
   const fresh = tired === h ? a : h;
   if (lang === "en")
-    return `${tired.name} have had only ${plural(tired.restDays!, "day", "days")} of rest since their last match; ${fresh.name} come in with ${plural(fresh.restDays!, "day", "days")}.`;
-  return `${tired.name} son maçından bu yana yalnızca ${tired.restDays} gün dinlendi; ${fresh.name} ise ${fresh.restDays} gün dinlenmiş olarak çıkıyor.`;
+    return `${tired.name} have had only ${plural(tired.restDays!, "day", "days")} of rest since their last match. ${fresh.name} come in with ${plural(fresh.restDays!, "day", "days")}.`;
+  return `${tired.name} son maçından bu yana yalnızca ${tired.restDays} gün dinlendi. ${fresh.name} ise ${fresh.restDays} gün dinlenmiş olarak çıkıyor.`;
 }
 
 export function h2hNote(meetings: Meeting[], homeId: number, homeName: string, awayName: string, lang: Lang = "tr"): string | null {
@@ -152,8 +152,8 @@ export function modelNotes(
   const fav = p.homeWin > p.awayWin ? homeName : awayName;
   if (lang === "en") {
     if (favP >= 0.55) notes.push(`The model sees ${fav} as clear favourites (${pct(favP)}).`);
-    else if (Math.abs(p.homeWin - p.awayWin) < 0.08) notes.push(`The model sees the teams as evenly matched; draw probability ${pct(p.draw)}.`);
-    else notes.push(`The model has ${fav} slightly ahead (${pct(favP)}); draw probability ${pct(p.draw)}.`);
+    else if (Math.abs(p.homeWin - p.awayWin) < 0.08) notes.push(`The model sees the teams as evenly matched. Draw probability ${pct(p.draw)}.`);
+    else notes.push(`The model has ${fav} slightly ahead (${pct(favP)}). Draw probability ${pct(p.draw)}.`);
     notes.push(`Expected goals: ${homeName} ${dec(p.lambdaHome)}, ${awayName} ${dec(p.lambdaAway)}.`);
     notes.push(`Clean sheet probability: ${homeName} ${pct(Math.exp(-p.lambdaAway))}, ${awayName} ${pct(Math.exp(-p.lambdaHome))}.`);
     if (p.over25 >= 0.6) notes.push(`A high-scoring match is expected: 3+ goals ${pct(p.over25)}, both teams to score ${pct(p.btts)}.`);
@@ -162,8 +162,8 @@ export function modelNotes(
     return notes;
   }
   if (favP >= 0.55) notes.push(`Model ${fav} tarafını açık favori görüyor (${pct(favP)}).`);
-  else if (Math.abs(p.homeWin - p.awayWin) < 0.08) notes.push(`Model iki takımı birbirine yakın görüyor; beraberlik olasılığı ${pct(p.draw)}.`);
-  else notes.push(`Model ${fav} tarafını hafif önde görüyor (${pct(favP)}); beraberlik olasılığı ${pct(p.draw)}.`);
+  else if (Math.abs(p.homeWin - p.awayWin) < 0.08) notes.push(`Model iki takımı birbirine yakın görüyor. Beraberlik olasılığı ${pct(p.draw)}.`);
+  else notes.push(`Model ${fav} tarafını hafif önde görüyor (${pct(favP)}). Beraberlik olasılığı ${pct(p.draw)}.`);
   notes.push(`Beklenen gol: ${homeName} ${dec(p.lambdaHome)}, ${awayName} ${dec(p.lambdaAway)}.`);
   // Gol yememe: rakibin hiç gol atamama olasılığı (Poisson yaklaşımı)
   notes.push(`Gol yememe olasılığı: ${homeName} ${pct(Math.exp(-p.lambdaAway))}, ${awayName} ${pct(Math.exp(-p.lambdaHome))}.`);

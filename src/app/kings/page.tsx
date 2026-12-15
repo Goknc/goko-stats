@@ -23,10 +23,10 @@ export const dynamic = "force-dynamic";
 const M = defineMessages(
   {
     metaTitle: "Gol, asist ve istatistik krallığı",
-    metaDesc: "Bu sezonun gol, asist, şut, top kapma ve diğer istatistik krallıkları; lig lig ve mevki mevki en iyi oyuncular.",
+    metaDesc: "Bu sezonun gol, asist, şut ve diğer istatistik liderleri. Lig ve mevkiye göre en iyi oyuncular.",
     average: "Ortalama", allLeaguesSeason: "Tüm ligler · güncel sezon", title: "Krallık",
     intro:
-      "Güncel sezonun liderleri. Toplama ya da maç başına ortalamaya göre sıralayabilir, tek bir mevkiye bakabilirsin. Tüm ligler seçiliyken oyuncunun bütün turnuvalardaki maçları sayılır.",
+      "Bu sezonun liderleri. Toplama ya da maç başına ortalamaya göre sırala. Tüm ligler seçiliyse bütün turnuvalar sayılır.",
     league: "Lig", leagues: "Ligler", category: "Kategori", position: "Mevki",
     boardTitle: (name: string) => `${name} krallığı`,
     minHint: "Az maç oynayan oyuncular ortalamada öne geçmesin diye", minMatches: (n: number) => `· En az ${n} maç`,
@@ -37,10 +37,10 @@ const M = defineMessages(
   },
   {
     metaTitle: "Top scorers, assists and stat leaders",
-    metaDesc: "This season's leaders in goals, assists, shots, tackles and more; the best players by league and by position.",
+    metaDesc: "This season's leaders in goals, assists, shots and more. The best players by league and position.",
     average: "Average", allLeaguesSeason: "All leagues · current season", title: "Leaders",
     intro:
-      "This season's leaders. Sort by total or by average per match, or look at a single position. With all leagues selected, a player's matches in every competition count.",
+      "This season's leaders. Sort by total or by average per match. With all leagues selected, every competition counts.",
     league: "League", leagues: "Leagues", category: "Category", position: "Position",
     boardTitle: (name: string) => `${name} leaders`,
     minHint: "So that players with few matches do not top the averages", minMatches: (n: number) => `· At least ${n} matches`,

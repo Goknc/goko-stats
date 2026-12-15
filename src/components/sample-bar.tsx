@@ -19,8 +19,8 @@ const M = defineMessages(
     reset: "Varsayılana dön",
     defaults: "Varsayılan ayarlar seçili",
     helpDefault:
-      "Eşik, bir istatistiğin öne çıkması için son maçlarda en az hangi oranda gerçekleşmesi gerektiğini belirler. Varsayılan ayarda her istatistik kendi eşiğini kullanır (%50–70); buradan hepsi için tek bir eşik seçebilirsin.",
-    helpCustom: (t: number) => `Bütün istatistiklerde tek eşik uygulanıyor: son maçların en az %${t} kadarında gerçekleşenler öne çıkıyor.`,
+      "Eşik, bir istatistiğin öne çıkması için gereken oran. Varsayılan ayarda her istatistiğin kendi eşiği var (%50–70). Buradan hepsine tek eşik seçebilirsin.",
+    helpCustom: (t: number) => `Tüm istatistiklerde eşik %${t}. Son maçların en az %${t} kadarında olanlar öne çıkıyor.`,
   },
   {
     venue: "Home / Away",
@@ -35,8 +35,8 @@ const M = defineMessages(
     reset: "Back to default",
     defaults: "Default settings",
     helpDefault:
-      "The threshold sets how often a stat must have happened in recent matches to stand out. By default each stat uses its own threshold (50–70%); here you can pick a single threshold for all of them.",
-    helpCustom: (t: number) => `One threshold applies to every stat: those that happened in at least ${t}% of recent matches stand out.`,
+      "The threshold is the rate a stat needs to stand out. By default each stat has its own (50–70%). You can pick one for all of them here.",
+    helpCustom: (t: number) => `Threshold is ${t}% for every stat. Stats that happened in at least ${t}% of recent matches stand out.`,
   },
 );
 

@@ -8,7 +8,7 @@ const team = (name: string, recent: [number, number][], o: Partial<TeamContext> 
 describe("içgörü cümleleri", () => {
   it("form: sıfır olan sonuç yazılmaz, seri eklenir", () => {
     const t = team("A", [[2, 0], [1, 0], [3, 0], [1, 1], [0, 2], [2, 1]]);
-    expect(formNote(t)).toBe("A son 5 maçında 3 galibiyet, 1 beraberlik, 1 mağlubiyet aldı; 7 gol attı, 3 gol yedi. Üst üste 3 maçtır kazanıyor. Son 3 maçında gol yemedi.");
+    expect(formNote(t)).toBe("A son 5 maçında 3 galibiyet, 1 beraberlik, 1 mağlubiyet aldı. 7 gol attı, 3 gol yedi. Üst üste 3 maçtır kazanıyor. Son 3 maçında gol yemedi.");
     expect(formNote(team("B", [[1, 0], [2, 1], [1, 0], [3, 2], [1, 0]]))).toMatch(/hepsini kazandı/);
   });
 

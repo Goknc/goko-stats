@@ -33,7 +33,7 @@ const M = defineMessages(
     nationalOnly: "Yalnızca milli takım",
     startsOnly: "Yalnızca ilk 11",
     help: (stat: string, line: number, national: boolean) =>
-      `Kutucukta oyuncunun o maçtaki ${stat.toLocaleLowerCase("tr")} sayısı: ${line}+ ise yeşil, değilse kırmızı. En soldaki en son maç; ${national ? "yalnızca milli takım maçları" : "kulüp ve milli takım maçları birlikte"}, süre aldığı maçlar sayılır. Gri kutucukta o maç için veri yok.`,
+      `Kutucukta o maçtaki ${stat.toLocaleLowerCase("tr")} sayısı. ${line}+ ise yeşil, değilse kırmızı. Gri veri yok demek. ${national ? "Yalnızca milli maçlar." : "Kulüp ve milli maçlar birlikte."}`,
     player: "Oyuncu",
     lastN: (n: number) => `Son ${n} maç`,
     hits: "Tutan",
@@ -60,7 +60,7 @@ const M = defineMessages(
     nationalOnly: "National team only",
     startsOnly: "Starts only",
     help: (stat: string, line: number, national: boolean) =>
-      `Each box shows the player's ${stat.toLowerCase()} in that match: green if ${line}+, red otherwise. Leftmost is the latest match; ${national ? "national team matches only" : "club and national team matches together"}, counting matches where they played. Grey means no data for that match.`,
+      `Each box is the player's ${stat.toLowerCase()} in that match. Green if ${line}+, red if not. Grey means no data. ${national ? "National team matches only." : "Club and national team matches together."}`,
     player: "Player",
     lastN: (n: number) => `Last ${n} matches`,
     hits: "Hits",

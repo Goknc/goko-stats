@@ -1,6 +1,7 @@
 // src/lib/engine/selection.ts
 // "Son N maç" seçimi (N ve saha modu Ayarlar'dan). Kurallar: Gereksinim Dokümanı > Maç seçim kuralları.
 import type { MatchScore, PlayerLine } from "./trends";
+import { isNationalTeamLeague } from "./leagues";
 
 export type CompetitionType = "LEAGUE" | "EUROPE" | "CUP" | "FRIENDLY";
 
@@ -40,9 +41,11 @@ function isEligible(c: MatchContext & { status: string }, opts: SampleOptions): 
   return c.status === "finished" && c.eventDate < opts.target.eventDate && c.eventDate >= opts.windowStart;
 }
 
-// Takımlarda lig maçı → aynı lig (yükselen takım kuralı); oyuncularda → aynı turnuva türü
+// Takımlarda lig maçı → aynı lig (yükselen takım kuralı); oyuncularda → aynı turnuva türü.
+// Kulüp kupası ile milli takım turnuvası ikisi de "CUP": milli maçlar kulüp kupasına, kulüp kupası milli maça sayılmaz.
 function isSameCompetition(c: MatchContext, target: MatchContext, strictLeague: boolean): boolean {
   if (strictLeague && target.competitionType === "LEAGUE") return c.leagueId === target.leagueId;
+  if (isNationalTeamLeague(c.leagueId) !== isNationalTeamLeague(target.leagueId)) return false;
   return c.competitionType === target.competitionType;
 }
 

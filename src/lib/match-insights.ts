@@ -174,7 +174,7 @@ function squadNotes(h: TeamInsights, a: TeamInsights): string[] {
         en
           ? `${t.name}'s biggest absence is ${m.name} (${m.reason}), with about ${pct(m.share)} of the team's attacking output.` +
               (m2 ? ` ${m2.name} is also out (${m2.reason}).` : "")
-          : `${t.name} için en büyük eksik ${m.name} (${m.reason}); takımın hücum katkısındaki payı yaklaşık ${pct(m.share)}.` +
+          : `${t.name} için en büyük eksik ${m.name} (${m.reason}). Takımın hücum katkısındaki payı yaklaşık ${pct(m.share)}.` +
               (m2 ? ` Ayrıca ${m2.name} da yok (${m2.reason}).` : ""),
       );
     }

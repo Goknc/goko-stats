@@ -26,8 +26,8 @@ const M = defineMessages(
     title: "Maç içgörüleri",
     intro: "Form, puan durumu ve aralarındaki maçlardan öne çıkanlar ile skor modelinin beklentisi.",
     players:
-      "Oyuncu olasılıkları, 110 bini aşkın oyuncu-maç satırıyla eğitilmiş bir modelden gelir: takımın bu maçtaki gol beklentisi, oyuncunun son maçlardaki xG, xA, şut ve kilit pas oranları ile ilk 11'deki payı. Yüzde, oyuncunun ilk 11'de başlarsa en az bir gol ya da asist yapma olasılığıdır.",
-    notConfirmed: " Kadrolar kesinleşmedi; kesin kadro açıklanınca tahminler güncellenir.",
+      "Yüzde, oyuncu ilk 11'de başlarsa gol ya da asist yapma olasılığı. Model oyuncunun son maçlarına ve takımın gol beklentisine bakar.",
+    notConfirmed: " Kadrolar kesin değil. Resmi kadro gelince tahminler güncellenir.",
     noAdvice: "Bahis tavsiyesi değildir.",
   },
   {
@@ -47,8 +47,8 @@ const M = defineMessages(
     title: "Match insights",
     intro: "Highlights from form, the table and previous meetings, plus what the score model expects.",
     players:
-      "Player probabilities come from a model trained on more than 110,000 player-match rows: the team's expected goals in this match and the player's recent xG, xA, shot and key-pass rates and share within the starting XI. The percentage is the chance of at least one goal (or assist) if the player starts.",
-    notConfirmed: " Line-ups are not confirmed yet; predictions update once the official XIs are out.",
+      "The percentage is the chance of a goal or assist if the player starts. The model looks at the player's recent matches and the team's expected goals.",
+    notConfirmed: " Line-ups are not confirmed. Predictions update when they are out.",
     noAdvice: "Not betting advice.",
   },
 );

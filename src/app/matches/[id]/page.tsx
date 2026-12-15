@@ -84,8 +84,8 @@ const M = defineMessages(
     show: "Göster",
     hide: "Gizle",
     boardTitle: "Oyuncu tablosu",
-    boardIntro: "İstatistiği, maç sayısını ve eşiği seç; her oyuncunun son maçlarında eşiği kaç kez geçtiğini gör.",
-    noPlayerStats: "Bu turnuvada oyuncu istatistikleri tutulmuyor; yalnızca takım istatistikleri gösteriliyor.",
+    boardIntro: "İstatistik, maç sayısı ve eşik seç. Her oyuncunun eşiği kaç kez geçtiğini gör.",
+    noPlayerStats: "Bu turnuvada oyuncu istatistiği yok. Yalnızca takım istatistikleri var.",
   },
   {
     notFound: "Match not found · Gokostats",
@@ -126,8 +126,8 @@ const M = defineMessages(
     show: "Show",
     hide: "Hide",
     boardTitle: "Player table",
-    boardIntro: "Pick a stat, number of matches and threshold to see how often each player has reached it recently.",
-    noPlayerStats: "Player stats are not tracked in this competition; only team stats are shown.",
+    boardIntro: "Pick a stat, number of matches and threshold. See how often each player reached it.",
+    noPlayerStats: "No player stats in this competition. Only team stats are shown.",
   },
 );
 
@@ -510,7 +510,7 @@ async function render({ params, searchParams }: PageProps, locale: Locale) {
             <p className="text-muted-foreground">{generalForm ? t.teamStatsAll(sample.size) : t.teamStatsVenue(sample.size)}</p>
           </CardHeader>
           <CardContent className="space-y-5">
-            <TeamTrendGrid trends={teamRows} home={a.homeTeam} away={a.awayTeam} />
+            <TeamTrendGrid trends={teamRows} home={a.homeTeam} away={a.awayTeam} series={a.teamSeries} defaultSize={sample.size} />
 
             {/* Maç maç döküm */}
             {[

@@ -17,14 +17,14 @@ const M = defineMessages(
     national: "Milli takım", seasons: (n: number) => `${n} sezon`, matches: "Maç", goals: "Gol", assists: "Asist", minutes: "Dakika",
     avgRating: "Ort. puan", showSeasons: (n: number) => `Sezon sezon göster (${n})`, hide: "Gizle", season: "Sezon", rating: "Puan",
     career: "Kariyer",
-    careerSub: (m: string, g: string, a: string) => `Oynadığı her takımdaki toplamları. Kulüp kariyeri: ${m} maç, ${g} gol, ${a} asist.`,
+    careerSub: (m: string, g: string, a: string) => `Kulüp kariyeri: ${m} maç, ${g} gol, ${a} asist.`,
     transfers: "Transferler", moves: (n: number) => `${n} hareket`, totalFee: (f: string) => ` · toplam bonservis ${f}`,
   },
   {
     national: "National team", seasons: (n: number) => `${n} season${n === 1 ? "" : "s"}`, matches: "Apps", goals: "Goals", assists: "Assists",
     minutes: "Minutes", avgRating: "Avg rating", showSeasons: (n: number) => `Season by season (${n})`, hide: "Hide", season: "Season",
     rating: "Rating", career: "Career",
-    careerSub: (m: string, g: string, a: string) => `Totals at every team he has played for. Club career: ${m} apps, ${g} goals, ${a} assists.`,
+    careerSub: (m: string, g: string, a: string) => `Club career: ${m} apps, ${g} goals, ${a} assists.`,
     transfers: "Transfers", moves: (n: number) => `${n} move${n === 1 ? "" : "s"}`, totalFee: (f: string) => ` · total fees ${f}`,
   },
 );

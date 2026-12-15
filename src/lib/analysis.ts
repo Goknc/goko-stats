@@ -90,6 +90,20 @@ export interface PlayerGame {
   stats: PlayerLine;
 }
 
+// Sayaçlı kartlar için takımın son maçları (en yeniden eskiye), takımın gözünden ham sayılar.
+// Hangi maçların sayılacağı trendlerle aynı kural (aynı turnuva türü, saha modu); en fazla SERIES_MAX maç.
+export interface SeriesRow {
+  matchId: number;
+  label: string;
+  goalsFor: number | null;
+  goalsAgainst: number | null;
+  htFor: number | null;
+  htAgainst: number | null;
+  corners: number | null; // iki takımın toplamı
+  cards: number | null; // iki takımın toplamı
+}
+export const SERIES_MAX = 20;
+
 export interface PlayerInfo {
   position: string | null; // G, D, M, F
   injury: string | null; // sakat / şüpheli / cezalı (BSD profili), uygunsa null
@@ -109,6 +123,7 @@ export interface MatchAnalysis {
   lineups: { home: LineupSource; away: LineupSource };
   squads: { home: TeamLineup; away: TeamLineup }; // sahaya dizilecek ilk 11 + yedekler
   teamTrends: TeamTrendResult[];
+  teamSeries: { home: SeriesRow[]; away: SeriesRow[] };
   playerTrends: PlayerTrendResult[];
   players: Record<number, PlayerInfo>; // oyuncu kartları için maç maç veri
 }
@@ -178,6 +193,36 @@ export async function teamHistory(teamId: number, from: Date, to: Date): Promise
   }));
 }
 
+// Maç kutucuğunun üzerine gelince: skor, ilk yarı, korner ve kart
+function rowLabel(row: TeamRow): string {
+  const en = currentLocale() === "en";
+  const extras = [
+    row.totalCorners !== null ? `${row.totalCorners} ${en ? "corners" : "korner"}` : null,
+    row.totalCards !== null ? `${row.totalCards} ${en ? "cards" : "kart"}` : null,
+  ].filter(Boolean);
+  return (
+    `${row.homeName} ${row.homeScore}-${row.awayScore} ${row.awayName} (${en ? "HT" : "İY"} ${row.homeScoreHt}-${row.awayScoreHt})` +
+    (extras.length ? ` · ${extras.join(" · ")}` : "")
+  );
+}
+
+function seriesOf(sample: Sample<TeamRow>, rows: Map<number, TeamRow>, teamId: number): SeriesRow[] {
+  return sample.items.map((item) => {
+    const row = rows.get(item.id)!;
+    const isHome = row.homeTeamId === teamId;
+    return {
+      matchId: row.id,
+      label: rowLabel(row),
+      goalsFor: isHome ? row.homeScore : row.awayScore,
+      goalsAgainst: isHome ? row.awayScore : row.homeScore,
+      htFor: isHome ? row.homeScoreHt : row.awayScoreHt,
+      htAgainst: isHome ? row.awayScoreHt : row.homeScoreHt,
+      corners: row.totalCorners,
+      cards: row.totalCards,
+    };
+  });
+}
+
 function summarizeTeam(
   sample: Sample<TeamRow>,
   rule: (m: MatchScore) => Outcome,
@@ -193,11 +238,6 @@ function summarizeTeam(
     lowSample: sample.lowSample,
     evidence: r.evidence.map(({ item, outcome }) => {
       const row = rows.get(item.id)!;
-      const en = currentLocale() === "en";
-      const extras = [
-        row.totalCorners !== null ? `${row.totalCorners} ${en ? "corners" : "korner"}` : null,
-        row.totalCards !== null ? `${row.totalCards} ${en ? "cards" : "kart"}` : null,
-      ].filter(Boolean);
       const isHome = row.homeTeamId === teamId;
       return {
         matchId: item.id,
@@ -206,9 +246,7 @@ function summarizeTeam(
         opponentName: isHome ? row.awayName : row.homeName,
         score: isHome ? `${row.homeScore}-${row.awayScore}` : `${row.awayScore}-${row.homeScore}`,
         isHome,
-        label:
-          `${row.homeName} ${row.homeScore}-${row.awayScore} ${row.awayName} (${en ? "HT" : "İY"} ${row.homeScoreHt}-${row.awayScoreHt})` +
-          (extras.length ? ` · ${extras.join(" · ")}` : ""),
+        label: rowLabel(row),
         outcome,
       };
     }),
@@ -336,6 +374,11 @@ async function computeAnalysis(matchId: number, options: AnalysisOptions = {}): 
   const rows = new Map([...homeHistory, ...awayHistory].map((r) => [r.id, r]));
   const homeSample = selectTeamSample(homeHistory, match.homeTeamId, "home", opts);
   const awaySample = selectTeamSample(awayHistory, match.awayTeamId, "away", opts);
+  const seriesOpts = { ...opts, maxMatches: SERIES_MAX };
+  const teamSeries = {
+    home: seriesOf(selectTeamSample(homeHistory, match.homeTeamId, "home", seriesOpts), rows, match.homeTeamId),
+    away: seriesOf(selectTeamSample(awayHistory, match.awayTeamId, "away", seriesOpts), rows, match.awayTeamId),
+  };
 
   const teamTrends: TeamTrendResult[] = [];
   for (const mk of trends.filter((m) => m.scope === "TEAM")) {
@@ -465,6 +508,7 @@ async function computeAnalysis(matchId: number, options: AnalysisOptions = {}): 
     lineups,
     squads: { home: homeSquad, away: awaySquad },
     teamTrends,
+    teamSeries,
     playerTrends,
     players: playerInfo,
   };

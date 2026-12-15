@@ -2,7 +2,9 @@
 // Her kartta iki takımın karnesi: oran, eşik çizgili ilerleme çubuğu ve form şeridi.
 // Tek takıma bakan trendlerde başlıkta takımın adı yazar ("Letonya kazandı"); rakibin satırı aynı olayı
 // kendi açısından söyler ("Kaybetti") ve karara katılmadığı için daha sakin görünür.
-import type { RateSummary, TeamTrendResult } from "@/lib/analysis";
+import type { RateSummary, SeriesRow, TeamTrendResult } from "@/lib/analysis";
+import type { LineMetric } from "@/lib/engine/line-series";
+import { LineTrendCard } from "@/components/line-trend-card";
 import { isDeciding } from "@/lib/engine/side";
 import { sideCaption, trendTitle } from "@/lib/trend-labels";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +41,20 @@ interface TeamTrendGridProps {
   trends: TeamTrendResult[];
   home: Team;
   away: Team;
+  series?: { home: SeriesRow[]; away: SeriesRow[] }; // verilirse merdivenli trendler yerine sayaçlı kartlar
+  defaultSize?: number;
 }
+
+// Sayaçlı kartlara dönüşen merdivenli trendler (gol 3+/4+..., korner, kart, takımın golü)
+const LADDER_CODES = new Set([
+  "O25", "O35", "O45", "O55", "U25", "HT_O15", "H_O15", "H_O25", "A_O15", "A_O25", "C_10", "C_11", "C_12", "K_4", "K_5", "K_6",
+]);
+const GROUP_METRICS: Record<(typeof GROUPS)[number], LineMetric[]> = {
+  goals: ["goals", "htGoals"],
+  team: ["teamGoals"],
+  corners: ["corners"],
+  cards: ["cards"],
+};
 
 const GROUPS = ["goals", "team", "corners", "cards"] as const;
 function groupOf(m: TeamTrendResult): (typeof GROUPS)[number] {
@@ -49,18 +64,23 @@ function groupOf(m: TeamTrendResult): (typeof GROUPS)[number] {
   return "goals";
 }
 
-export async function TeamTrendGrid({ trends, home, away }: TeamTrendGridProps) {
+export async function TeamTrendGrid({ trends, home, away, series, defaultSize = 10 }: TeamTrendGridProps) {
   const locale = await getLocale();
   const t = M[locale];
   return (
     <div className="space-y-10">
       {GROUPS.map((group) => {
-        const items = trends.filter((m) => groupOf(m) === group);
-        if (!items.length) return null;
+        const items = trends.filter((m) => groupOf(m) === group && !(series && LADDER_CODES.has(m.code)));
+        const metrics = series ? GROUP_METRICS[group] : [];
+        if (!items.length && !metrics.length) return null;
         return (
           <section key={group} className="space-y-4">
             <h3 className="poster text-xl text-foreground">{t.groups[group]}</h3>
             <div className="grid gap-x-6 gap-y-7 md:grid-cols-2 xl:grid-cols-3">
+              {series &&
+                metrics.map((metric) => (
+                  <LineTrendCard key={metric} metric={metric} home={home} away={away} series={series} defaultSize={defaultSize} />
+                ))}
               {items.map((m) => (
                 <div
                   key={m.code}

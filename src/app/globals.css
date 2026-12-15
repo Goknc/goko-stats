@@ -156,9 +156,6 @@
     background-size: 22px 22px, auto, auto, auto;
     background-attachment: fixed;
   }
-  main {
-    counter-reset: section;
-  }
   /* Sayfa başlığı: dev poster harfleri, pembe sert gölge, sonunda yıldız */
   h1 {
     font-family: var(--font-display);
@@ -225,7 +222,6 @@
     border: 2.5px solid var(--ink);
     border-radius: 1.6rem !important;
     box-shadow: 7px 7px 0 var(--pop) !important;
-    counter-increment: section;
     font-size: 1rem;
   }
   [data-slot="card"]:nth-of-type(4n + 2) {
@@ -241,27 +237,6 @@
   [data-slot="card"] [data-slot="card"] {
     box-shadow: 4px 4px 0 var(--pop) !important;
     border-radius: 1.1rem !important;
-  }
-  /* Albüm parça listesi gibi: TRACK 01, TRACK 02... (eğik siyah sticker) */
-  [data-slot="card"] > [data-slot="card-header"]:first-child::before {
-    content: "TRACK " counter(section, decimal-leading-zero);
-    font-family: var(--font-display);
-    font-size: 0.8rem;
-    letter-spacing: 0.08em;
-    color: #fff;
-    background: var(--ink);
-    padding: 0.15rem 0.7rem 0.1rem;
-    border-radius: 9999px;
-    transform: rotate(-2deg);
-    box-shadow: 2px 2px 0 var(--pop);
-    position: absolute;
-    left: var(--card-spacing);
-    top: 0;
-    white-space: nowrap;
-  }
-  [data-slot="card"] > [data-slot="card-header"]:first-child {
-    position: relative;
-    padding-top: 2.1rem !important;
   }
   /* Başlık: poster harfleri + kartın rengiyle fosforlu kalem */
   [data-slot="card-title"] {

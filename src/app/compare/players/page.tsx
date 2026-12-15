@@ -25,40 +25,40 @@ const M = defineMessages(
     all: "Tüm turnuvalar", league: "Lig", europe: "Avrupa",
     metaDesc: "İki futbolcuyu gol, asist, xG, şut, pas, ikili mücadele ve savunma istatistikleriyle 90 dakika başına yan yana karşılaştır.",
     metaPair: (a: string, b: string) => `${a} – ${b} karşılaştırma`, metaTitle: "Oyuncu karşılaştır",
-    age: (n: number) => `${n} yaş`, pickFirst: "Birinci oyuncuyu seç", pickSecond: "İkinci oyuncuyu seç",
+    ageTitle: "Yaş", pickFirst: "Birinci oyuncuyu seç", pickSecond: "İkinci oyuncuyu seç",
     change: "Oyuncuyu değiştir", find: "Oyuncu ara",
     chip: (opp: string, min: number, g: number, a: number) => `${opp} · ${min} dk · ${g} gol, ${a} asist`,
     gShort: "G", aShort: "A",
     title: "Oyuncu karşılaştır",
-    intro: "İki oyuncu seç; gol, asist, xG, şut, pas, ikili mücadele ve savunma sayılarını 90 dakika başına yan yana incele.",
+    intro: "İki oyuncu seç. Sayılarını 90 dakika başına yan yana gör.",
     swap: "Yer değiştir", same: "Aynı oyuncuyu iki kez seçtin. Karşılaştırmak için farklı bir oyuncu seç.",
     lastN: (n: string) => `Son ${n} maç`,
     recent: "Son maçlar",
-    recentSub: "Kutucukta oyuncunun o maçtaki golü ve asisti; yeşil kutucuk gol ya da asist yaptığı maç, soluk olanlar yedek başladığı maçlar.",
+    recentSub: "Kutucukta o maçtaki gol (G) ve asist (A). Yeşil gol ya da asist yaptığı maç, soluk olan yedek başladığı maç.",
     noGames: "Bu filtrelere uyan maç yok.",
     stats: "İstatistikler",
     statsSub:
-      "90 dakika değerleri oynanan bütün dakikalardan; isabet oranları en az 5 denemede gösterilir. Detaylı istatistikler (xG, pas, ikili) yalnızca verisi olan maçlardan hesaplanır. Renkli çubuk o satırda önde olan oyuncudur.",
+      "Değerler 90 dakika başına. Oranlar için en az 5 deneme gerekir. Renkli çubuk o satırda öndeki oyuncu.",
     score: (a: string, sa: number, b: string, sb: number) => `${a} ${sa} satırda, ${b} ${sb} satırda önde.`,
   },
   {
     all: "All competitions", league: "League", europe: "Europe",
     metaDesc: "Compare two footballers side by side per 90 minutes: goals, assists, xG, shots, passes, duels and defending.",
     metaPair: (a: string, b: string) => `${a} vs ${b} comparison`, metaTitle: "Compare players",
-    age: (n: number) => `age ${n}`, pickFirst: "Pick the first player", pickSecond: "Pick the second player",
+    ageTitle: "Age", pickFirst: "Pick the first player", pickSecond: "Pick the second player",
     change: "Change player", find: "Search player",
     chip: (opp: string, min: number, g: number, a: number) => `${opp} · ${min} min · ${g} goals, ${a} assists`,
     gShort: "G", aShort: "A",
     title: "Compare players",
-    intro: "Pick two players to compare their goals, assists, xG, shots, passes, duels and defending per 90 minutes side by side.",
+    intro: "Pick two players. See their numbers per 90 minutes side by side.",
     swap: "Swap", same: "You picked the same player twice. Pick a different player to compare.",
     lastN: (n: string) => `Last ${n} matches`,
     recent: "Recent matches",
-    recentSub: "Each tile shows the player's goals and assists in that match; green tiles are matches with a goal or assist, faded ones are matches he started on the bench.",
+    recentSub: "Each box shows goals (G) and assists (A) in that match. Green means a goal or assist, faded means he started on the bench.",
     noGames: "No matches fit these filters.",
     stats: "Stats",
     statsSub:
-      "Per 90 values use all minutes played; accuracy rates need at least 5 attempts. Detailed stats (xG, passes, duels) only use matches with data. The coloured bar marks the player ahead on that row.",
+      "Values are per 90 minutes. Rates need at least 5 attempts. The coloured bar shows who is ahead on that row.",
     score: (a: string, sa: number, b: string, sb: number) => `${a} leads on ${sa} rows, ${b} on ${sb}.`,
   },
 );
@@ -116,16 +116,22 @@ function PlayerSlot({ data, param, locale }: { data: PlayerPageData | null; para
             <PlayerPhoto id={data.player.id} name={data.player.name} size={128} className="size-full object-cover" />
           </span>
           <span className="poster text-3xl leading-none group-hover:underline sm:text-4xl">{data.player.name}</span>
-          <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-semibold text-muted-foreground">
+          <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm font-semibold text-muted-foreground">
             {data.team && (
               <span className="flex items-center gap-1.5">
                 <TeamLogo id={data.team.id} name={data.team.name} size={16} />
                 {data.team.name}
               </span>
             )}
-            {pos && <span>{pos}</span>}
-            {age !== null && <span>{t.age(age)}</span>}
-            {value && <span>{value}</span>}
+            {[pos, age !== null ? String(age) : null, value].map(
+              (x, i) =>
+                x && (
+                  <span key={i} title={i === 1 ? t.ageTitle : undefined}>
+                    <span className="mr-2 opacity-50">·</span>
+                    {x}
+                  </span>
+                ),
+            )}
           </span>
         </Link>
       ) : (
@@ -151,13 +157,13 @@ function GameStrip({ games, t }: { games: PlayerPageGame[]; t: Tx }) {
             href={`/matches/${g.matchId}`}
             title={t.chip(g.opponentName, g.minutes, g.stats.goals, g.stats.assists)}
             className={cn(
-              "flex w-11 shrink-0 flex-col items-center gap-0.5 rounded-xl border-2 border-foreground py-1",
+              "flex w-16 shrink-0 flex-col items-center gap-1 rounded-xl border-2 border-foreground px-1 py-1.5",
               ga > 0 ? "bg-hit-block text-white" : "bg-white",
               !g.started && "opacity-60",
             )}
           >
             <TeamLogo id={g.opponentId} name={g.opponentName} size={20} />
-            <span className="poster text-xs leading-none tabular-nums">
+            <span className="poster whitespace-nowrap text-sm leading-none tabular-nums">
               {g.stats.goals}{t.gShort} {g.stats.assists}{t.aShort}
             </span>
           </Link>

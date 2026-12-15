@@ -11,12 +11,12 @@ const M = defineMessages(
   {
     title: "Skor tahmini",
     trained:
-      "Bu skorlar, yaklaşık 54 bin geçmiş maçla eğitilmiş bir istatistik modelinin tahminidir; bahis tavsiyesi değildir. Model iki takımın güç farkına (Elo), benzer güçteki rakiplere karşı attıkları ve yedikleri gollere, son dönemdeki gol, şut ve xG ortalamalarına, iç saha ve deplasman formuna, dinlenme sürelerine ve aralarındaki maçlara bakar.",
+      "Bu skorlar 54 bin maçla eğitilmiş bir modelin tahmini. Bahis tavsiyesi değil. Model takımların gücüne, son formuna ve aralarındaki maçlara bakar.",
     squadAware:
-      " Bu maçta iki takımın ilk 11'i de hesaba katıldı: eksik oyuncuların ve kadro değişikliklerinin etkisi, oyuncuların geçmiş katkısıyla ölçülür.",
-    trainedTail: "Futbolda tek bir skoru bilmek zordur; sonuç ve gol olasılıkları daha anlamlı bir fikir verir.",
+      " İki takımın ilk 11'i de hesaba katıldı.",
+    trainedTail: "Tek bir skoru bilmek zor. Sonuç ve gol olasılıkları daha anlamlı.",
     poisson: (home: string, hg: number, away: string, ag: number, h2h: number) =>
-      `Bu skorlar bir istatistik modelinin (Poisson) tahminidir; bahis tavsiyesi değildir. Model ${home} takımının son ${hg}, ${away} takımının son ${ag} maçındaki gollere rakip gücünü hesaba katarak bakar${h2h > 0 ? ` ve aralarındaki ${h2h} maçı da değerlendirir` : ""}.`,
+      `Bu skorlar bir modelin tahmini. Bahis tavsiyesi değil. Model ${home} takımının son ${hg}, ${away} takımının son ${ag} maçındaki gollere bakar${h2h > 0 ? `, aralarındaki ${h2h} maçı da sayar` : ""}.`,
     lowSample: "Takımlardan birinin yeterli maçı olmadığı için tahmin büyük ölçüde lig ortalamasına dayanıyor.",
     likely: "Olası skorlar",
     finished: (h: number, a: number) => `Maç ${h}-${a} bitti`,
@@ -27,10 +27,10 @@ const M = defineMessages(
     noBtts: "En az biri gol atamaz",
     similar: "Benzer rakiplere karşı",
     tiers: { top: "üst", mid: "orta", bottom: "alt" } as Record<Tier, string>,
-    tiersIntro: "Turnuvadaki takımlar güçlerine göre üst, orta ve alt olmak üzere üç gruba ayrılır.",
+    tiersIntro: "Takımlar güçlerine göre üç gruba ayrılır: üst, orta ve alt.",
     sameTier: (h: string, a: string, tier: string) => `${h} ve ${a} ${tier} grupta yer alıyor.`,
     diffTier: (h: string, ht: string, a: string, at: string) => `${h} ${ht} grupta, ${a} ${at} grupta yer alıyor.`,
-    tiersTail: "Bu tablo yalnızca bilgi verir; model her maçta rakibin gücünü ayrıca hesaba katar.",
+    tiersTail: "Bu tablo yalnızca bilgi içindir.",
     h2hEffect: (h: string, he: string, a: string, ae: string) => `Aralarındaki maçların etkisi: ${h} için gol beklentisi ${he}, ${a} için ${ae}.`,
     unchanged: "değişmedi",
     up: (d: string) => `${d} arttı`,
@@ -44,12 +44,12 @@ const M = defineMessages(
   {
     title: "Score prediction",
     trained:
-      "These scores are predictions from a statistical model trained on about 54,000 past matches; they are not betting advice. The model looks at the strength gap between the teams (Elo), goals scored and conceded against similar opponents, recent goal, shot and xG averages, home and away form, rest days and previous meetings.",
+      "These scores come from a model trained on 54,000 matches. They are not betting advice. The model looks at team strength, recent form and past meetings.",
     squadAware:
-      " Both starting line-ups were taken into account for this match: the effect of missing players and squad changes is measured by the players' past contributions.",
-    trainedTail: "Predicting an exact score in football is hard; the result and goal probabilities are more meaningful.",
+      " Both starting line-ups were taken into account.",
+    trainedTail: "An exact score is hard to predict. The result and goal chances matter more.",
     poisson: (home: string, hg: number, away: string, ag: number, h2h: number) =>
-      `These scores are predictions from a statistical (Poisson) model; they are not betting advice. The model looks at goals in ${home}'s last ${hg} and ${away}'s last ${ag} matches, adjusted for opponent strength${h2h > 0 ? `, and also considers their ${h2h} previous meetings` : ""}.`,
+      `These scores come from a model. They are not betting advice. The model looks at goals in ${home}'s last ${hg} and ${away}'s last ${ag} matches${h2h > 0 ? `, plus their ${h2h} past meetings` : ""}.`,
     lowSample: "One of the teams has too few matches, so the prediction relies heavily on the league average.",
     likely: "Likely scores",
     finished: (h: number, a: number) => `Finished ${h}-${a}`,
@@ -60,10 +60,10 @@ const M = defineMessages(
     noBtts: "At least one fails to score",
     similar: "Against similar opponents",
     tiers: { top: "top", mid: "middle", bottom: "bottom" },
-    tiersIntro: "Teams in the competition are split into three groups by strength: top, middle and bottom.",
+    tiersIntro: "Teams are split into three groups by strength: top, middle and bottom.",
     sameTier: (h: string, a: string, tier: string) => `${h} and ${a} are both in the ${tier} group.`,
     diffTier: (h: string, ht: string, a: string, at: string) => `${h} are in the ${ht} group, ${a} in the ${at} group.`,
-    tiersTail: "This table is for information only; the model accounts for opponent strength separately in every match.",
+    tiersTail: "This table is for information only.",
     h2hEffect: (h: string, he: string, a: string, ae: string) => `Effect of previous meetings: expected goals ${he} for ${h}, ${ae} for ${a}.`,
     unchanged: "unchanged",
     up: (d: string) => `up ${d}`,

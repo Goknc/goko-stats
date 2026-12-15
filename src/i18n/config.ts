@@ -21,3 +21,10 @@ export const formatNumber = (n: number, locale: Locale, options?: Intl.NumberFor
 
 // Yüzde yazımı: %60 (tr) / 60% (en)
 export const formatPercent = (n: number, locale: Locale) => (locale === "tr" ? `%${n}` : `${n}%`);
+
+// Sıra yazımı: 2. (tr) / 2nd (en)
+export function formatOrdinal(n: number, locale: Locale): string {
+  if (locale === "tr") return `${n}.`;
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${suffix}`;
+}

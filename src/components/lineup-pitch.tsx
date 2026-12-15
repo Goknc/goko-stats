@@ -22,9 +22,9 @@ import { defineMessages, type Locale } from "@/i18n/config";
 const M = defineMessages(
   {
     sources: { CONFIRMED: "Kesin ilk 11", PREDICTED: "Tahmini ilk 11", PREVIOUS: "Son maçın ilk 11'i", ESTIMATED: "Tahmini ilk 11", SQUAD: "Tahmini ilk 11" },
-    notePredicted: "Maç öncesi tahmini kadro; kadro açıklanınca kesin ilk 11 ile güncellenir.",
-    notePrevious: (m: string | undefined) => `Kadro henüz açıklanmadı; takımın bir önceki maçındaki ilk 11 gösteriliyor: ${m}.`,
-    noteEstimated: (n: number) => `Kadro henüz açıklanmadı; takımın son ${n} maçında en sık ilk 11 başlayan oyunculardan oluşturuldu.`,
+    notePredicted: "Tahmini kadro. Resmi kadro açıklanınca güncellenir.",
+    notePrevious: (m: string | undefined) => `Kadro henüz açıklanmadı. Önceki maçın ilk 11'i: ${m}.`,
+    noteEstimated: (n: number) => `Kadro henüz açıklanmadı. Son ${n} maçta en çok oynayanlar gösteriliyor.`,
     noteSquad: "Bu takımın maç verisi olmadığı için kadro listesinden oluşturuldu.",
     positions: { G: "KL", D: "DF", M: "OS", F: "FV" } as Record<string, string>,
     noCells: "Bu oyuncunun seçilen maçlarda verisi yok",
@@ -36,8 +36,8 @@ const M = defineMessages(
     missing: "Eksikler",
     title: "Kadrolar",
     helpData:
-      "İlk 11 sahada mevkisine göre dizili. İstatistik ve eşik seç; oyuncunun altındaki kutucuklar o istatistikte son maçlarını gösterir (en soldaki en son maç): eşiğe ulaştıysa yeşil, ulaşamadıysa kırmızı.",
-    helpPlain: "İlk 11 sahada mevkisine göre dizili; oyuncuya tıklayınca sayfası açılır.",
+      "İstatistik ve eşik seç. Oyuncunun altındaki kutucuklar son maçları. Yeşil eşiğe ulaştı, kırmızı ulaşamadı.",
+    helpPlain: "Oyuncuya tıklayınca sayfası açılır.",
     stat: "İstatistik",
     threshold: "Eşik",
     lower: "Eşiği azalt",
@@ -53,9 +53,9 @@ const M = defineMessages(
   },
   {
     sources: { CONFIRMED: "Confirmed XI", PREDICTED: "Predicted XI", PREVIOUS: "Last match's XI", ESTIMATED: "Predicted XI", SQUAD: "Predicted XI" },
-    notePredicted: "Predicted line-up before the match; it updates with the confirmed XI once announced.",
-    notePrevious: (m: string | undefined) => `Line-up not announced yet; showing the starting XI from the team's previous match: ${m}.`,
-    noteEstimated: (n: number) => `Line-up not announced yet; built from the players who started most often in the team's last ${n} matches.`,
+    notePredicted: "Predicted line-up. It updates when the official line-up is out.",
+    notePrevious: (m: string | undefined) => `Line-up not announced yet. Starting XI from the previous match: ${m}.`,
+    noteEstimated: (n: number) => `Line-up not announced yet. Showing the most used players from the last ${n} matches.`,
     noteSquad: "Built from the squad list because there is no match data for this team.",
     positions: { G: "GK", D: "DF", M: "MF", F: "FW" },
     noCells: "No data for this player in the selected matches",
@@ -67,8 +67,8 @@ const M = defineMessages(
     missing: "Absences",
     title: "Line-ups",
     helpData:
-      "Starting XIs laid out by position. Pick a stat and threshold; the boxes under each player show their recent matches for that stat (leftmost is the latest): green if they reached the threshold, red if not.",
-    helpPlain: "Starting XIs laid out by position; click a player to open their page.",
+      "Pick a stat and threshold. The boxes under each player are recent matches. Green reached it, red did not.",
+    helpPlain: "Click a player to open their page.",
     stat: "Stat",
     threshold: "Threshold",
     lower: "Lower threshold",

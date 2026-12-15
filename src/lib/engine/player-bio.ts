@@ -59,12 +59,16 @@ const SPECIFIC_POSITIONS: Record<string, string> = {
   ST: "Santrfor",
   CF: "Santrfor",
   SS: "İkinci forvet",
+  // BSD bazı oyuncularda yalnızca genel mevkiyi kısaltmayla verir
+  DEF: "Defans",
+  MID: "Orta saha",
+  FWD: "Forvet",
 };
 const SPECIFIC_POSITIONS_EN: Record<string, string> = {
   GK: "Goalkeeper", CB: "Centre-back", LB: "Left-back", RB: "Right-back", LWB: "Left wing-back", RWB: "Right wing-back",
   DM: "Defensive midfielder", CDM: "Defensive midfielder", CM: "Central midfielder", AM: "Attacking midfielder",
   CAM: "Attacking midfielder", LM: "Left midfielder", RM: "Right midfielder", LW: "Left winger", RW: "Right winger",
-  ST: "Striker", CF: "Centre-forward", SS: "Second striker",
+  ST: "Striker", CF: "Centre-forward", SS: "Second striker", DEF: "Defender", MID: "Midfielder", FWD: "Forward",
 };
 export const specificPositionName = (code: string | null, lang: Lang = "tr") =>
   code ? ((lang === "en" ? SPECIFIC_POSITIONS_EN : SPECIFIC_POSITIONS)[code] ?? code) : null;
